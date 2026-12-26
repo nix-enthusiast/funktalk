@@ -1,0 +1,298 @@
+# FunkTalk
+
+A small language on a Smalltalk VM. Everything is an object and everything you
+do is a message. Almost all syntax is one thing: the block, `{ parameters | body }`.
+
+    # A comment
+    ## A doc comment, shown by help(double)
+    double: { x | x * 2 }          # a function
+    Main: { args |                 # where the program starts
+      print(double(21))
+    }
+
+A line ends a statement, unless it stops at an operator, sits inside `( )` or
+`[ ]`, or the next line starts with `.`, `?`, `!`, `and`, `or` or `xor`. A `;`
+also separates statements.
+
+Run it with `funk program.funk`. `funk` alone opens a prompt that remembers what you
+type, and `funk my.image` runs a saved image.
+
+## Blocks
+
+A block's value is its last expression. `return` leaves the whole function or
+method, even from a block inside it.
+
+    add = { a, b | a + b }
+    add(1, 2)
+
+Assigning to a new name creates a variable in the current block. Blocks attached
+to `?`, and the test of a `while`, share the names around them.
+
+## Choices and errors: `?` and `!`
+
+`?` means "if that went well" and `!` means "if it did not". After a condition
+that is if and else:
+
+    n < 0 ? { return "negative" }
+    size = n > 100 ? "big" ! "small"
+
+After a block, "went well" means it finished without an error, whatever its value
+was. Each step receives the value before it, and an error anywhere skips the
+remaining steps:
+
+    { 1 + <- net } ? { x | x ^ 2 } ? { y | print(y) } ! { e | eprint("oops: %e", e) }
+
+A call works like a block when a step or handler takes a parameter, or when there
+is only a `!`:
+
+    parse(text) ? { n | print(n) } ! { e | print("not a number") }
+    n = parse(text) ! 0
+
+After a process, the steps run on every value it sends. Each step is a process of
+its own, and the result is one too. When a step fails, the rest of the line lets
+that value pass and `!` decides what comes out instead:
+
+    results = readings ? parse ? check ! { e | "bad: " + e.text }
+    results.for({ r | print(r) })
+
+A step can be a block or the name of a function. Without a `!`, the error comes up
+where the value is received.
+
+Raise one with `error("message")`, or make your own kinds:
+
+    class TooHot is Error {
+      init: { self, degrees | self.degrees = degrees }
+      text: { self | "too hot: " + self.degrees }
+    }
+    error(TooHot.init(90))
+
+A name after `!` handles that kind and everything derived from it. The first one
+that fits is used, and other errors go on to whoever called:
+
+    settings = load("app.txt")
+      ! FileError { defaults }
+      ! TooHot { e | e.degrees }
+      ! { e | error("cannot start: " + e.text) }
+
+| Kind | Raised by |
+|---|---|
+| `FileError` | `read`, `write`, `append`, `input` |
+| `ImageError` | `load`, `save`, `run` |
+| `IndexError`, `KeyError` | lists and texts, dictionaries and `remove` |
+| `NumberError` | `"abc".number` |
+| `ZeroDivide` | `/` `//` `%` |
+| `ChannelError` | sending to or receiving from a process that has ended |
+
+**A plain `!` handles every `Error`, but no `Bug`.** Bugs are mistakes in the program:
+a method that does not exist, `1 + nil`, a condition that is not a Boolean. They
+stop the program with a trace, so a typo cannot hide behind `! 0`. Where nothing may
+get past, write `! Bug { ... }` as well, or `! Exception { ... }` for both.
+
+In a handler, `e.text` is the message and `e.cause` the error that was being handled
+when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too.
+`{ ... }.ensure({ ... })` always runs its second block.
+
+## Operators, weakest first
+
+| | |
+|---|---|
+| `?` `!` | choice |
+| `or`, then `xor`, then `and` | logical on Booleans, bitwise on integers |
+| `not` | the same |
+| `==` `!=` `<` `>` `<=` `>=` `is` | `is` asks for the very same object |
+| `<<` `>>` | arithmetic shifts, `>>` keeps the sign and rounds down |
+| `+` `-` | `+` also joins texts and lists |
+| `*` `/` `//` `%` | `//` rounds down |
+| `-x` | |
+| `^` | power |
+
+`and` binds more loosely than `==`, so bit tests need parentheses:
+`(flags and 4) == 4`. On Booleans the right side only runs if it is needed.
+
+## Classes
+
+    class Animal {
+      init: { self, name | self.name = name }
+      intro: { self | self.name + " says " + self.speak() }
+      speak: { self | "..." }
+    }
+    class Dog is Animal {
+      speak: { self | "woof" }
+    }
+    Dog.init("Rex").intro()
+
+- A method lists `self` before its other parameters if it uses it, and `super` if it
+  uses that: `init: { self, super, name | ... }`. Without them it works on the class
+  too: `Animal.kinds()`.
+- `self.x = ...` in `init` creates a field. Others can read and set it as `obj.x`.
+- `super.speak()` calls the parent's version.
+- Define `text` to choose how `print` shows an object, and operators by name:
+  `+: { self, other | ... }`
+
+## Lists, loops, text
+
+    list = [3, 1, 2]               # counts from 1, can grow
+    list.add(5); list[1] = 4
+    list.for({ x | print(x) })
+    list.filter({ x | x > 1 }).map({ x | x * x }).reduce(0, { a, b | a + b })
+    { n > 0 }.while({ n = n - 1 })
+    1.to(10).for({ i | print(i) })
+    3.times({ print("hi") })
+
+Lists also have `size contains any all join reversed sorted remove`. Texts have
+`upper lower split lines number size contains reversed`. `help([])` and
+`help("")` show everything. `Dictionary.new()` makes a dictionary.
+
+`print(a, b)` prints values and a new line. `printf`, `eprint` and `format` take a
+pattern: `%x` is hexadecimal, `%q` shows quotes, `%%` is a percent sign, any other
+letter inserts the value. `printf` adds no new line.
+
+## Processes
+
+`&` runs a block in the background and names your end of a two-way channel.
+`->` sends, `<-` waits for a value:
+
+    { me |
+      question <- me
+      question.upper -> me
+    } & helper
+    "hello" -> helper
+    answer <- helper
+
+A block without a parameter sends its value when it finishes:
+
+    { slow_sum() } & job
+    total <- job
+
+`job.for({ x | ... })` handles everything a process sends until it ends, and
+`job.asList()` collects it. An error in the job comes up at `<- job`, so
+`(<- job) ! { e | ... }` handles it. Errors nobody receives are printed at the end.
+
+Processes share the time fairly, in slices of about 5 ms, even if one never waits.
+A switch can happen at any call, so give each piece of data one owner and send
+messages instead of sharing variables. A sender waits while 64 values are
+unread. The program ends with `Main`. If everything waits for everything else, it
+stops with an error.
+
+## Files and keyboard
+
+    text = read("notes.txt") ! ""
+    write("notes.txt", "new contents\n")
+    append("notes.txt", "one more line\n")
+    name = input("Your name: ")    # nil when there is no more input
+
+Programs only see the folder they were started from. `input` makes every process
+wait until the line is there.
+
+## Images: `load` and `save`
+
+Everything that is going on can be frozen into a file, sleeping processes included:
+
+    save("later.image")
+
+`funk later.image` thaws it, and it goes on right after the `save`. So `save` comes
+back twice: with `true` after saving, and with `false` in a program that was started
+from the file.
+
+    save("later.image") ? { print("saved") } ! { print("where was I?") }
+
+`load` gives you another image, to run from this program:
+
+    tool = load("tool.image")           # made by save, or by disco build
+    tool.run(["an argument"])           # runs it, then goes on here
+    tool.run() ! ImageError { e | print(e.text) }       # it failed
+    tool.open()                         # leaves this program for good
+
+This program stands still while the other one runs, all its processes too. An
+`ImageError` also says that a file is missing, is not an image or lies outside the
+current folder.
+
+## Modules
+
+    std = include("std")
+    net = include("dir/net.funk")       # a file, relative to this one
+    json = include("json")              # a library from disco.toml, see below
+    Random = std.random.Random          # a shorter name for something inside
+
+    Main: { print(std.math.gcd(12, 18), net.hello()) }
+
+A module is an object. `net.hello()` calls a function in it, `net.Client.init()`
+uses a class, and `class Mine is net.Client` and `! net.Timeout { ... }` work too.
+`net.hello` without `( )` is the function as a value, if it takes parameters, and
+calls it if it takes none. Everything a file defines or includes can be reached
+from outside, except its `Main`.
+
+`include` runs while compiling, so its text must be a literal. It works at the top
+of a file and inside blocks. Including a file twice gives the same module, and
+files may include each other. Only modules that are used take up memory. A module
+has no variables of its own: state belongs in an object, like the generator below.
+
+| Module | What is in it |
+|---|---|
+| `std.math` | `pi e sqrt abs floor ceiling round sin cos tan exp ln log min max clamp sum mean gcd lcm` |
+| `std.random` | `generator() seeded(n)`, which have `int(low, high) next pick(list) shuffle(list)` |
+| `std.files` | `exists(name) lines(name) writeLines(name, list) copy(from, to)` |
+| `std.time` | `now unix measure(block)` |
+
+At the prompt of the website only `std` can be included.
+
+## Looking around: `help`
+
+    help(std)                      # what is in a module
+    help(std.math.clamp)           # what a function does
+    help(rex)                      # what an object understands, or its class
+    help()                         # where to start
+
+The texts come from doc comments, which start with `##`. They stand right above a
+definition, or at the top of a file, followed by an empty line:
+
+    ## Shapes and their sizes.
+
+    ## The area of a circle.
+    ##
+    ## This second paragraph is only for readers of the source.
+    # So is this, a plain comment.
+    area: { radius | radius ^ 2 * 3.14159 }
+
+A program only carries these texts if one of its own files calls `help`.
+
+## Projects and `disco`
+
+    disco new app                       # a program. --lib makes a library
+    disco add json --git https://example.com/json --tag v1.2.0
+    disco add greet --path ../greet
+    disco run -- arguments
+    disco test                          # runs every program in tests/
+    disco build                         # target/app.image, for `funk target/app.image`
+
+`disco remove`, `install` and `update` do what they say. `disco.toml` describes the
+project:
+
+    [package]
+    name = "app"
+    version = "0.1.0"
+
+    [dependencies]
+    json = { git = "https://example.com/json", tag = "v1.2.0" }     # or branch, or rev
+    greet = { path = "../greet" }
+
+A program starts in `src/main.funk`, a library in `src/lib.funk`. `include("json")`
+gives you the library, whose name must be in `disco.toml`. A test passes unless it
+ends with an error, and can include its own library by name.
+
+`disco.lock` holds the exact commit of everything from git, so that everybody builds
+the same program. Keep it in git. `disco update` moves branches forward. Packages are
+kept in `~/.disco/lib/<name>/<tag>-<commit>`, or in `$DISCO_HOME/lib`. So two
+libraries may use different versions of a third one.
+
+A script without a `disco.toml` can use a library that you copied to
+`~/.disco/lib/<name>` yourself.
+
+## Calling Smalltalk
+
+Every method of the image is available. Extra arguments get labels:
+`dict.at("bob", put: 25)` is Smalltalk's `dict at: 'bob' put: 25`.
+
+## Not there yet
+
+Networking, raw bytes, timeouts for `<-`, a registry of libraries.

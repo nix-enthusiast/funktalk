@@ -1,0 +1,98 @@
+# Working on FunkTalk
+
+How the pieces fit together and how to change them. For using FunkTalk see
+the [README](../README.md) and the [language](language.md).
+
+## Layout
+
+    bin/        funk and disco, on the PATH inside `nix develop`
+    tools/      the compiler, funk, sessions and disco, in Python
+    lib/        what every program is built on, in Smalltalk
+      funk/     the FunkTalk part of that: built-ins, channels, images, help
+      std/      the standard library, in FunkTalk
+    vm/         the WebAssembly platform layer
+      prebuilt/ the VM and the tiny image that everybody uses
+    vmmaker/    changing the VM's own source, see its README
+    website/    the console page, its server, and the version for GitHub Pages
+    nix/  docs/  examples/  tests/
+
+## Getting started
+
+    nix develop                    # or have python3 (3.11 or newer), wasmtime and git
+    funk examples/first.funk
+    tests/all.sh
+
+Nothing needs compiling: a Wasm module is the same on every system, so the VM is
+kept in git, in `vm/prebuilt`. After a change in `vm/`:
+
+    nix develop .#vm -c vm/update.sh
+
+## How it fits together
+
+`tools/funk.py` compiles your source into a small image from SqueakJS, and
+`tools/host.py` runs it with wasmtime. Programs are `.funk` files in FunkTalk,
+described in `docs/language.md`, or plain Smalltalk `.st` files with a class `Main`
+that has a class method `main`.
+
+A program cannot reach out of its sandbox to load or save images. It writes a
+request to a file, saves itself and stops. `host.py` does what was asked and starts
+the saved image again, which finds the answer and goes on in the middle of the
+call. `website/page.js` does the same in the browser.
+
+`tools/stkc.py` is the compiler. The image has none of its own, so stkc writes
+new classes and methods straight into the image file. `tools/funktalk.py` is its
+front end for `.funk`. For `.st` it reads GNU Smalltalk's bracket syntax. `lib/` is compiled into every program:
+
+- `exceptions.st`: `on:do:`, `ensure:`, `ifCurtailed:`, `signal:`, `return:`,
+  `retry`, `pass`, `resume:`. Unhandled errors print a stack trace. In the main
+  process they exit with code 1, elsewhere they only stop that process.
+- `time.st`: `Time`, `DateTime` (UTC) and `Delay`
+- `kernel.st`: startup, `System exit:`, `fork`
+
+Memory is fixed when linking: `PAGES=20` means 1280 KB, and neither Spur nor malloc
+can go past it. `vm/build.sh` has the sizes, `vm/fix_interp.py` explains what a fixed
+heap and a missing heartbeat thread need from the VM. For another size, in
+`nix develop .#vm`:
+
+    HEAP=327680 PAGES=9 vm/build.sh small.wasm
+    HEAP=327680 FUNK_VM=$PWD/small.wasm funk program.funk
+
+A program can use the files in the folder you run it from, and nothing else.
+
+Limits: reading a line from the keyboard makes every process wait. Running
+completely out of memory stops the VM, it cannot be caught.
+
+## disco
+
+The package manager and build tool, in the manner of Cargo:
+
+    nix profile add .     # funk, disco and the website. Or use `nix develop`
+    disco new hello && cd hello && disco run
+
+See Projects in `docs/language.md`. The parts are `tools/disco.py` (commands),
+`tools/packages.py` (disco.toml, disco.lock, where packages live) and
+`tools/modules.py` (`include`). `funk folder` also runs a project, but fetches
+nothing.
+Tests: `tests/disco.sh` and `tests/modules.sh`.
+
+## The website
+
+    nix run .#website                          # http://localhost:7117
+    nix run .#website -- --host 0.0.0.0        # open to other computers
+
+- The VM runs in the browser, in memory that cannot grow. The compiler is Python, so
+  the server compiles each input, in a process that is stopped after 10 seconds. It
+  keeps no sessions and never runs programs.
+- Browsers only share memory between threads on https and localhost. On plain http
+  `sleep` and `input` wait for a request to the server instead.
+- `python3 website/static.py folder` writes the site for hosts without Python, such as
+  GitHub Pages. There the compiler runs in the browser as well, in Pyodide, which
+  comes from a CDN. `sw.js` adds the headers for shared memory.
+  `.github/workflows/pages.yml` publishes it on every push.
+- The session is a Smalltalk image. An input is compiled into it, the VM runs it and
+  saves itself, and the next input continues from there: variables, classes and
+  background processes included. A program that is stopped or crashes changes nothing.
+- Every `website/examples/*.funk` is a button. `09-word-count.funk` would be "Word count".
+- `disco build --session` makes an image for **Import image**.
+  **Export image** saves the session as one, but not the files a program wrote.
+- `python3 tests/session.py` tests all of this without a browser.
