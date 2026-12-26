@@ -123,7 +123,7 @@ def prompt(image=None):
         p.start(image)
     else:
         print(LOGO.strip("\n"))
-        print(f"\nImage {len(p.image) // 1024} KB, memory {host.HEAP // 1024} KB, fixed. "
+        print(f"\nImage {len(p.image) // 1024} KB, {host.HEAP // 1024} KB for objects, fixed. "
               "help() shows what there is, Ctrl+D leaves.\n")
     p.loop()
     return 0
