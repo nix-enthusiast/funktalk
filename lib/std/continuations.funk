@@ -1,0 +1,65 @@
+## Delimited continuations: the rest of the work as a value, to run never, once or many times.
+##
+##   mark({ 1 + capture({ rest | rest.run(10) + rest.run(20) }) })     # 11 + 21
+##
+## Everything from capture up to mark is the rest, here 1 + ___. It does not go on
+## by itself: what the block of capture answers is what mark answers.
+
+# In Smalltalk every running call is an object that knows its sender, so the rest is
+# a list of calls, copied. Running it links new copies under the call that asks and
+# returns into them.
+
+## The rest of the work, from a capture up to its mark.
+class Rest {
+  init: { self, calls | self.calls = calls }
+
+  ## Goes on with this value in place of the capture, and answers what mark would.
+  run: { self, value | mark({ self.enter(value) }) }
+
+  enter: { self, value |
+    here = { self }.outerContext         # a block knows the call that made it
+    copies = self.calls.map({ call | call.copy() })
+    1.to(copies.size - 1).for({ i | copies[i].instVarAt(1, put: copies[i + 1]) })
+    copies[copies.size].instVarAt(1, put: here.sender)
+    here.cutTo(copies[1])
+    value
+  }
+}
+
+## Runs a block. capture reaches up to here.
+mark: { block |
+  result = block()                       # not the last line, so that this call stays
+  result
+}
+
+## Stops here and gives the block the rest of the work.
+##
+## There may be no ! or ensure between mark and capture. They belong to one run only.
+capture: { block |
+  here = { block }.outerContext
+  calls = []
+  blocked = false
+  call = here.sender
+  { call != nil and not is_mark(call) }.while({
+    blocked = blocked or ["ensure:", "ifCurtailed:"].contains(call.method.selector.asString)
+    calls.add(call.copy())
+    call = call.sender
+  })
+  call == nil ? { error("capture needs a mark around it") }
+  blocked ? { error("there is a ! or ensure between mark and capture") }
+  here.cutTo(call)
+  block(Rest.init(calls))
+}
+
+# Somebody else may have a function called mark.
+is_mark: { call |
+  here = { call }.outerContext
+  call.method.selector.asString == "mark:" and call.method.methodClass is here.method.methodClass
+}
+
+## Goes on with every item of a list, and joins the lists that come out.
+##
+##   mark({ [choose([1, 2]) * choose([10, 20])] })                     # [10, 20, 20, 40]
+choose: { list |
+  capture({ rest | list.reduce([], { all, item | all + rest.run(item) }) })
+}

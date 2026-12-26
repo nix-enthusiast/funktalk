@@ -91,8 +91,8 @@ Main: {
 }
 ```
 
-`std` has `math`, `random`, `files` and `time`. Other libraries go into `disco.toml`,
-by path or from git, and `disco.lock` remembers the exact commit:
+`std` has `math`, `random`, `files`, `time` and `continuations`. Other libraries go into
+`disco.toml`, by path or from git, and `disco.lock` remembers the exact commit:
 
 ```sh
 disco new --lib ../greet

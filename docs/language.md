@@ -233,8 +233,22 @@ has no variables of its own: state belongs in an object, like the generator belo
 | `std.random` | `generator() seeded(n)`, which have `int(low, high) next pick(list) shuffle(list)` |
 | `std.files` | `exists(name) lines(name) writeLines(name, list) copy(from, to)` |
 | `std.time` | `now unix measure(block)` |
+| `std.continuations` | `mark(block) capture(block) choose(list)`, see below |
 
 At the prompt of the website only `std` can be included.
+
+`std.continuations` gives you the rest of the work as a value. `capture` stops and
+hands its block everything that is left to do up to `mark`, and `run` does it, as often
+as you like. What the block answers is what `mark` answers:
+
+    co = std.continuations
+    co.mark({ 1 + co.capture({ rest | rest.run(10) + rest.run(20) }) })     # 11 + 21
+    co.mark({ 1 + co.capture({ rest | 7 }) })                               # 7
+    co.mark({ [co.choose([1, 2]) * co.choose([10, 20])] })                  # [10, 20, 20, 40]
+
+`choose` goes on with every item and joins the lists that come out. There may be no `!`
+or `ensure` between `mark` and `capture`. Lists and objects are not copied, so all runs
+see the same ones. `examples/continuations.funk` has more.
 
 ## Looking around: `help`
 

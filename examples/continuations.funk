@@ -1,0 +1,32 @@
+# The rest of a program as a value, with std.continuations.
+std = include("std")
+co = std.continuations
+
+# One by one, and only when asked: a generator.
+each: { list |
+  list.for({ x | co.capture({ rest | [x, rest] }) })
+  nil
+}
+
+Main: {
+  # The rest is 1 + ___, up to mark. It runs twice, never, and once.
+  print(co.mark({ 1 + co.capture({ rest | rest.run(10) + rest.run(20) }) }))
+  print(co.mark({ 1 + co.capture({ rest | 7 }) }))
+  print(co.mark({ 1 + co.capture({ rest | rest.run(7) }) }))
+
+  print(co.mark({ [co.choose(["tea", "coffee"]) + " with " + co.choose(["milk", "sugar"])] }))
+
+  # Triangles with a right angle. There is no loop, choose tries everything.
+  print(co.mark({
+    a = co.choose(1.to(12))
+    b = co.choose(a.to(12))
+    c = co.choose(b.to(13))
+    a * a + b * b == c * c ? [[a, b, c]] ! []
+  }))
+
+  step = co.mark({ each(["one", "two", "three"]) })
+  { step != nil }.while({
+    print(step[1])
+    step = step[2].run(nil)
+  })
+}

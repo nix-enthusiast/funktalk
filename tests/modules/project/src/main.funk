@@ -52,6 +52,24 @@ Main: { args |
   check("a class from a value", { m | m.Square.init(3).area }.value(shapes), 9)
   check("std as a value", { s | s.math.max(3, 9) }.value(std), 9)
 
+  co = std.continuations
+  check("rest, twice", co.mark({ 1 + co.capture({ k | k.run(10) + k.run(20) }) }), 32)
+  check("rest, never", co.mark({ 1 + co.capture({ k | 7 }) }), 7)
+  check("rest, of its own answer", co.mark({ 2 * (1 + co.capture({ k | k.run(k.run(5)) })) }), 26)
+  check("rest, nested", co.mark({ 1 + co.capture({ k | 10 * co.capture({ j | j.run(2) + k.run(3) }) }) }), 24)
+  check("choose", co.mark({ [co.choose([1, 2]) * co.choose([10, 20])] }), [10, 20, 20, 40])
+  check("choose nothing", co.mark({ [co.choose([])] }), [])
+  check("errors in the rest", co.mark({ x = co.choose([1, 0]); [{ 10 / x } ! "none"] }), [10, "none"])
+  check("errors leave", { co.mark({ x = co.choose([1, 0]); [10 / x] }) } ! ZeroDivide { "left" }, "left")
+  keep = co.mark({ co.capture({ k | k }) * 2 })
+  check("rest, kept", [keep.run(4), keep.run(5)], [8, 10])
+  { co.mark({ [co.choose(1.to(50)) % 7] }).reduce(0, { x, y | x + y }) } & job
+  check("in two processes", [co.mark({ [co.choose(1.to(50)) % 5] }).size, <- job], [50, 148])
+  check("no mark", { co.capture({ k | 1 }) } ! { e | e.text }, "capture needs a mark around it")
+  { co.capture({ k | 1 }) } & job
+  check("no mark in a process", (<- job) ! { e | e.text }, "capture needs a mark around it")
+  check("a ! between", co.mark({ { co.capture({ k | 1 }) } ! { e | e.text } }), "there is a ! or ensure between mark and capture")
+
   check("clamp", [math.clamp(5, 1, 3), math.clamp(-5, 1, 3), math.clamp(2, 1, 3)], [3, 1, 2])
   check("mean", math.mean([1, 2, 6]), 3)
   check("pi", (math.pi * 100).floor, 314)
