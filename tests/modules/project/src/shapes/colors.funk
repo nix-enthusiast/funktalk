@@ -1,0 +1,4 @@
+# Includes the file that includes it.
+shapes = include("shapes.funk")
+favourite: { "teal" }
+viaShapes: { n | shapes.area(n) }

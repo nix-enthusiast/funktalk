@@ -1,0 +1,3 @@
+words = include("words.funk")
+hello: { name | "Hello, " + name + "!" }
+Main: { print("a library can be a program too") }

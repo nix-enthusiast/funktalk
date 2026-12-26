@@ -1,0 +1,41 @@
+## Constants, and functions on numbers.
+
+pi: { 3.141592653589793 }
+e: { 2.718281828459045 }
+
+sqrt: { x | x.sqrt }
+abs: { x | x.abs }
+floor: { x | x.floor }
+ceiling: { x | x.ceiling }
+round: { x | x.rounded }
+
+## x is in radians: 180 degrees is pi.
+sin: { x | x.sin }
+cos: { x | x.cos }
+tan: { x | x.tan }
+
+exp: { x | x.exp }
+## The natural logarithm, the opposite of exp.
+ln: { x | x.ln }
+log: { x, base | x.log(base) }
+
+min: { a, b | a < b ? a ! b }
+max: { a, b | a > b ? a ! b }
+
+## x, or the nearer end if it lies outside.
+clamp: { x, low, high | min(max(x, low), high) }
+
+sum: { list | list.reduce(0, { a, b | a + b }) }
+mean: { list | sum(list) / list.size }
+
+## The greatest common divisor.
+gcd: { a, b |
+  { b != 0 }.while({
+    rest = a % b
+    a = b
+    b = rest
+  })
+  a.abs
+}
+## The least common multiple.
+lcm: { a, b | (a * b).abs // gcd(a, b) }

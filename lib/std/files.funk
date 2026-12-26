@@ -1,0 +1,11 @@
+## Whole files at once. Problems are FileErrors.
+
+exists: { name | { read(name); true } ! FileError { false } }
+
+## Its lines, as a list.
+lines: { name | read(name).lines }
+
+## One line for each item.
+writeLines: { name, list | write(name, list.map({ x | x.text + "\n" }).join("")) }
+
+copy: { from, to | write(to, read(from)) }

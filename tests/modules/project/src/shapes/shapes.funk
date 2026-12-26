@@ -1,0 +1,16 @@
+colors = include("colors.funk")
+
+class TooSmall is Error {
+  init: { self, side | self.side = side }
+  text: { self | "too small: " + self.side }
+}
+class Square {
+  init: { self, side | side < 0 ? { error(TooSmall.init(side)) }; self.side = side }
+  area: { self | area(self.side) }
+}
+class Dog { speak: { "module woof" } }
+
+area: { side | side * side }
+unit: { area(1) }
+double: { x | "module " + x }
+explain: { e | "because " + e.text }

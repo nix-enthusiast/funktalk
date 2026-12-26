@@ -1,0 +1,49 @@
+## Random numbers. Good for games and samples, not for secrets.
+##
+##   dice = std.random.generator()
+##   dice.int(1, 6)
+
+## A new source of numbers, different each time.
+generator: { Random.init(Time.microsecondClock) }
+
+## The same seed always gives the same numbers.
+seeded: { seed | Random.init(seed) }
+
+## A source of random numbers. Get one from generator or seeded.
+# Wichmann and Hill, 1982: three small generators, added up. Every step stays
+# within the VM's small integers.
+class Random {
+  init: { self, seed |
+    self.a = seed % 30268 + 1
+    self.b = seed // 7 % 30306 + 1
+    self.c = seed // 49 % 30322 + 1
+    20.times({ self.next })
+  }
+
+  ## A number from 0 up to 1, without 1 itself.
+  next: { self |
+    self.a = self.a * 171 % 30269
+    self.b = self.b * 172 % 30307
+    self.c = self.c * 170 % 30323
+    (self.a / 30269.0 + self.b / 30307.0 + self.c / 30323.0) % 1
+  }
+
+  ## A whole number, both ends included.
+  int: { self, low, high | low + (self.next * (high - low + 1)).floor }
+
+  pick: { self, list | list[self.int(1, list.size)] }
+
+  ## The same items in another order, as a new list.
+  shuffle: { self, list |
+    result = list.map({ x | x })
+    i = result.size
+    { i > 1 }.while({
+      j = self.int(1, i)
+      x = result[i]
+      result[i] = result[j]
+      result[j] = x
+      i = i - 1
+    })
+    result
+  }
+}

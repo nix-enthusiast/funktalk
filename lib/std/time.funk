@@ -1,0 +1,13 @@
+## The date and time, in UTC.
+
+now: { Time.now }
+
+## Seconds since 1970.
+unix: { Time.unixSeconds }
+
+## How many milliseconds a block takes.
+measure: { block |
+  start = Time.microsecondClock
+  block()
+  (Time.microsecondClock - start) / 1000
+}
