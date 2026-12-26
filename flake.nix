@@ -1,0 +1,204 @@
+{
+  description = "FunkTalk, a small language on a Smalltalk VM in WebAssembly";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+
+    # The VM's source, only needed to build the VM. To change it, `vmm clone`
+    # makes a checkout, see vmmaker/README.md.
+    opensmalltalk-vm = {
+      url = "github:OpenSmalltalk/opensmalltalk-vm/f51c20e0a9198ab1725dff0a846b5a14622eef2e";
+      flake = false;
+    };
+  };
+
+  outputs =
+    {
+      self,
+      nixpkgs,
+      opensmalltalk-vm,
+    }:
+    let
+      inherit (nixpkgs) lib;
+
+      linuxSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+      darwinSystems = [
+        "aarch64-darwin"
+      ];
+      forSystems = systems: f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      forAll = forSystems (linuxSystems ++ darwinSystems);
+
+      # funk, disco and the website. Needs no C compiler.
+      makeFunktalk =
+        pkgs:
+        pkgs.callPackage ./nix/package.nix {
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [
+              ./LICENSE
+              ./THIRD-PARTY.md
+              ./lib
+              ./tools
+              ./vm
+              ./website
+            ];
+          };
+        };
+
+      # vm/prebuilt/funktalk.wasm from source, with clang and wasi-libc.
+      wasmCC = pkgs: pkgs.pkgsCross.wasi32.stdenv.cc;
+      makeVM =
+        pkgs:
+        pkgs.callPackage ./nix/vm.nix {
+          wasmCC = wasmCC pkgs;
+          src = ./vm;
+          vmSource = opensmalltalk-vm;
+        };
+
+      app = pkgs: name: description: {
+        type = "app";
+        program = "${makeFunktalk pkgs}/bin/${name}";
+        meta = { inherit description; };
+      };
+
+      # What every shell for FunkTalk has: the tools, and bin/ on the PATH.
+      basics = pkgs: [
+        pkgs.git
+        pkgs.python3
+        pkgs.wasmtime
+      ];
+      shellHook = ''
+        PATH=$(git rev-parse --show-toplevel 2>/dev/null || pwd)/bin:$PATH
+      '';
+
+      # ---- only for vmmaker/
+
+      vmm = pkgs: pkgs.writeShellScriptBin "vmm" (builtins.readFile ./vmmaker/vmm.sh);
+
+      # The native VM dlopen()s these, so linking against them is not enough: they
+      # must also be on LD_LIBRARY_PATH at run time.
+      runtimeLibs =
+        pkgs: with pkgs; [
+          alsa-lib
+          cairo
+          freetype
+          glib
+          libGL
+          libevdev
+          libpulseaudio
+          libuuid
+          libx11
+          libxext
+          libxrandr
+          libxrender
+          openssl
+          pango
+          zlib
+        ];
+      squeakVM =
+        pkgs:
+        pkgs.callPackage ./vmmaker/squeak-vm.nix {
+          stdenv = pkgs.clangStdenv;
+          src = opensmalltalk-vm;
+          runtimeLibs = runtimeLibs pkgs;
+        };
+
+      vmmakerShellLinux =
+        pkgs:
+        pkgs.mkShell.override { stdenv = pkgs.clangStdenv; } {
+          packages =
+            (with pkgs; [
+              # building the VM
+              autoconf
+              automake
+              file
+              gnum4
+              perl # the repository's git filters are Perl scripts
+              pkg-config
+              # bootstrapping the image
+              curl
+              git
+              gzip
+              unzip
+              wget
+              which
+              xvfb-run
+              # poking at the result
+              gdb
+              strace
+            ])
+            ++ runtimeLibs pkgs
+            ++ [
+              (squeakVM pkgs)
+              (vmm pkgs)
+            ];
+
+          # Nix adds -Werror=format-security by default, which this code
+          # base does not pass, and fortify is noise in the -O0 debug VM.
+          hardeningDisable = [ "all" ];
+
+          VMM_BOOTSTRAP_VM = lib.getExe (squeakVM pkgs);
+          VMM_PATCH = ./vmmaker/no-absolute-tool-paths.patch;
+          VMM_LIBRARY_PATH = lib.makeLibraryPath (runtimeLibs pkgs);
+        };
+
+      # vmm runs upstream's scripts with Apple's own tools and Xcode, so the shell
+      # stays small and brings no compiler of its own.
+      vmmakerShellDarwin =
+        pkgs:
+        pkgs.mkShellNoCC {
+          packages = [
+            pkgs.git
+            pkgs.perl # the repository's git filters are Perl scripts
+            (vmm pkgs)
+          ];
+        };
+    in
+    {
+      packages = forAll (pkgs: rec {
+        default = funktalk;
+        funktalk = makeFunktalk pkgs;
+        vm = makeVM pkgs;
+      });
+
+      apps = forAll (pkgs: rec {
+        default = funk;
+        funk = app pkgs "funk" "The FunkTalk interpreter";
+        disco = app pkgs "disco" "The package manager and build tool of FunkTalk";
+        website = app pkgs "funktalk-website" "A FunkTalk console in the browser";
+      });
+
+      checks = forAll (pkgs: {
+        funktalk = makeFunktalk pkgs;
+      });
+
+      devShells = forAll (pkgs: {
+        # For everything in FunkTalk itself
+        default = pkgs.mkShellNoCC {
+          packages = basics pkgs;
+          inherit shellHook;
+        };
+
+        # For vm/: adds what vm/update.sh needs
+        vm = pkgs.mkShellNoCC {
+          packages = basics pkgs ++ [
+            (wasmCC pkgs)
+            pkgs.patch
+            pkgs.perl
+          ];
+          inherit shellHook;
+          hardeningDisable = [ "all" ];
+          WASM_CC = "${(wasmCC pkgs).targetPrefix}clang";
+          VMM_TREE = opensmalltalk-vm;
+        };
+
+        # For changing the VM's own source in Slang
+        vmmaker = if pkgs.stdenv.hostPlatform.isLinux then vmmakerShellLinux pkgs else vmmakerShellDarwin pkgs;
+      });
+
+      formatter = forAll (pkgs: pkgs.nixfmt);
+    };
+}
