@@ -1,0 +1,16 @@
+std = include("std")
+co = std.continuations
+
+result = co.mark({
+  print("start")
+  x = co.capture({ rest |        # rest is everything below, as a function
+    a = rest.run(10)
+    print("first run gave", a)
+    b = rest.run(20)
+    print("second run gave", b)
+    a + b
+  })
+  print("  the rest, with x =", x)
+  x + 1
+})
+print("result", result)
