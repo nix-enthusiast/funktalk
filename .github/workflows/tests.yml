@@ -1,0 +1,32 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  nix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: nix build --print-build-logs
+      - run: echo 'print("Hello from Nix")' | nix run
+      - run: nix develop -c tests/all.sh
+  vm:
+    # Does the VM still build from source, and does it pass with little memory?
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: nix build .#vm --print-build-logs
+      - run: |
+          nix develop .#vm -c bash -c '
+            export HEAP=327680 PAGES=9 FUNK_VM=$PWD/small.wasm
+            vm/build.sh small.wasm
+            bin/funk tests/lang.funk
+            bin/funk tests/tests.st'
