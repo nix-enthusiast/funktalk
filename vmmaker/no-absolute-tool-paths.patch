@@ -1,0 +1,118 @@
+diff --git a/platforms/unix/config/Makefile.in b/platforms/unix/config/Makefile.in
+index 2a4c549..70a375a 100644
+--- a/platforms/unix/config/Makefile.in
++++ b/platforms/unix/config/Makefile.in
+@@ -96,7 +96,7 @@ app=Squeak-`./getversion VM_MAJOR`.`./getversion VM_MINOR`-`./getversion VM_RELE
+ appdir=$(app)/Contents
+ 
+ Squeak.app : squeak plugins Info.plist getversion
+-	/bin/rm -rf $(app)
++	rm -rf $(app)
+ 	mkdir -p			$(appdir)/MacOS
+ 	cp -p  squeak			$(appdir)/MacOS/.
+ 	cp -p  */.libs/*		$(appdir)/MacOS/.
+@@ -118,7 +118,7 @@ npapp=NPSqueak.bundle
+ npappdir=$(npapp)/Contents
+ 
+ NPSqueak.bundle : NPSqueak plugins
+-	/bin/rm -rf $(npapp)
++	rm -rf $(npapp)
+ 	mkdir -p			$(npappdir)/MacOS
+ 	cp -p  squeak			$(npappdir)/MacOS/.
+ 	cp -p  */.libs/*.so		$(npappdir)/MacOS/.
+diff --git a/platforms/unix/config/bin.squeak.sh.in b/platforms/unix/config/bin.squeak.sh.in
+index a6d912b..5a6c89f 100644
+--- a/platforms/unix/config/bin.squeak.sh.in
++++ b/platforms/unix/config/bin.squeak.sh.in
+@@ -1,7 +1,7 @@
+ #!/bin/sh
+ # Run the VM, setting SQUEAK_PLUGINS if unset to the VM's containing directory
+ # if unset, and ensuring LD_LIBRARY_PATH includes the VM's containing directory.
+-BIN=`/usr/bin/dirname "$0"`/../@expanded_relative_imgdir@
++BIN=`dirname "$0"`/../@expanded_relative_imgdir@
+ GDB=
+ if [ "${SQUEAK_PLUGINS-unset}" = unset ]; then
+ 	export SQUEAK_PLUGINS="$BIN"
+@@ -26,7 +26,7 @@ fi
+ # libc (e.g. through the FFI) then it must use the same version that the VM uses
+ # and so it should take precedence over /lib libc.  This is done by setting
+ # LD_LIBRARY_PATH appropriately, based on ldd's idea of the libc use by the VM.
+-LIBC_SO="`/usr/bin/ldd "$BIN/squeak" | /bin/fgrep /libc. | sed 's/^.*=> \([^ ]*\).*/\1/'`"
++LIBC_SO="`ldd "$BIN/squeak" | grep -F /libc. | sed 's/^.*=> \([^ ]*\).*/\1/'`"
+ PLATFORMLIBDIR=`expr "$LIBC_SO" : '\(.*\)/libc.*'`
+ 
+ if [ "$PLATFORMLIBDIR" = "" ]; then
+diff --git a/platforms/unix/config/configure b/platforms/unix/config/configure
+index 7125fe6..488f47d 100755
+--- a/platforms/unix/config/configure
++++ b/platforms/unix/config/configure
+@@ -12253,7 +12253,7 @@ case $target in
+ 		PKG_CONFIG=/usr/bin/i686-linux-gnu-pkg-config
+ 		;;
+ 	*)
+-		PKG_CONFIG=/usr/bin/pkg-config
++		PKG_CONFIG=${PKG_CONFIG:-pkg-config}
+ 		;;
+ esac
+ 
+diff --git a/platforms/unix/config/configure.ac b/platforms/unix/config/configure.ac
+index 758d390..ccd09eb 100644
+--- a/platforms/unix/config/configure.ac
++++ b/platforms/unix/config/configure.ac
+@@ -272,7 +272,7 @@ case $target in
+ 		PKG_CONFIG=/usr/bin/i686-linux-gnu-pkg-config
+ 		;;
+ 	*)
+-		PKG_CONFIG=/usr/bin/pkg-config
++		PKG_CONFIG=${PKG_CONFIG:-pkg-config}
+ 		;;
+ esac
+ 
+diff --git a/platforms/unix/config/mkmf b/platforms/unix/config/mkmf
+index 3490f02..e1245ac 100755
+--- a/platforms/unix/config/mkmf
++++ b/platforms/unix/config/mkmf
+@@ -167,7 +167,7 @@ s%\[make_plg\]%%g
+ s%\[plibs\]%${plibs}%g
+ /\[make_targets\]/r ${make_targets}
+ s%\[make_targets\]%%g" > ${name}/Makefile
+-  /bin/rm -f ${make_targets} makefile.in makefile.sub
++  rm -f ${make_targets} makefile.in makefile.sub
+ }
+ 
+ plibs=""
+diff --git a/platforms/unix/config/squeak.sh.in b/platforms/unix/config/squeak.sh.in
+index 9865e2d..9127297 100644
+--- a/platforms/unix/config/squeak.sh.in
++++ b/platforms/unix/config/squeak.sh.in
+@@ -1,7 +1,7 @@
+ #!/bin/sh
+ # Run the VM, setting SQUEAK_PLUGINS if unset to the VM's containing directory
+ # if unset, and ensuring LD_LIBRARY_PATH includes the VM's containing directory.
+-BIN=`/usr/bin/dirname "$0"`/@expanded_relative_imgdir@
++BIN=`dirname "$0"`/@expanded_relative_imgdir@
+ GDB=
+ if [ "${SQUEAK_PLUGINS-unset}" = unset ]; then
+ 	export SQUEAK_PLUGINS="$BIN"
+@@ -26,7 +26,7 @@ fi
+ # libc (e.g. through the FFI) then it must use the same version that the VM uses
+ # and so it should take precedence over /lib libc.  This is done by setting
+ # LD_LIBRARY_PATH appropriately, based on ldd's idea of the libc use by the VM.
+-LIBC_SO="`/usr/bin/ldd "$BIN/squeak" | /bin/fgrep /libc. | sed 's/^.*=> \([^ ]*\).*/\1/'`"
++LIBC_SO="`ldd "$BIN/squeak" | grep -F /libc. | sed 's/^.*=> \([^ ]*\).*/\1/'`"
+ PLATFORMLIBDIR=`expr "$LIBC_SO" : '\(.*\)/libc.*'`
+ 
+ if [ "$PLATFORMLIBDIR" = "" ]; then
+diff --git a/scripts/setLD_LIBRARY_PATH b/scripts/setLD_LIBRARY_PATH
+index 2ffca48..51f9ae3 100755
+--- a/scripts/setLD_LIBRARY_PATH
++++ b/scripts/setLD_LIBRARY_PATH
+@@ -12,7 +12,7 @@ esac
+ # libc (e.g. through the FFI) then it must use the same version that the VM uses
+ # and so it should take precedence over /lib libc.  This is done by setting
+ # LD_LIBRARY_PATH appropriately, based on ldd's idea of the libc use by the VM.
+-LIBC_SO="`/usr/bin/ldd "$1" | /bin/fgrep /libc. | sed 's/^.*=> \([^ ]*\).*/\1/'`"
++LIBC_SO="`ldd "$1" | grep -F /libc. | sed 's/^.*=> \([^ ]*\).*/\1/'`"
+ case "$LIBC_SO" in
+ /lib/libc*)					SVMLLP="/lib:/usr/lib";;
+ /lib32/libc*)				SVMLLP="/lib32:/usr/lib32";;
