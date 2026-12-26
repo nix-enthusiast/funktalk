@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Every test but the browser's. Needs python3, git and wasmtime, `nix develop` has them.
+set -uo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+bad=0
+t() { # name, command...
+  printf '%-10s ' "$1"; shift
+  if "$@" > "$tmp/out" 2>&1; then tail -n 1 "$tmp/out"; else echo FAILED; tail -n 20 "$tmp/out"; bad=1; fi
+}
+cd "$tmp" || exit                       # some of them write files
+t vm "$root/vm/update.sh" --check
+t language "$root/bin/funk" "$root/tests/lang.funk"
+t libraries "$root/bin/funk" "$root/tests/tests.st"
+t errors "$root/tests/errors.sh"
+t modules "$root/tests/modules.sh"
+t sessions python3 "$root/tests/session.py"
+t funk "$root/tests/funk.sh"
+t disco "$root/tests/disco.sh"
+exit $bad

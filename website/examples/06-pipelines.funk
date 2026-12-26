@@ -1,0 +1,4 @@
+{ me | 1.to(5).for({ n | n -> me }) } & numbers
+
+squares = numbers ? { n | n * n } ? { n | "square " + n }
+squares.for({ s | print(s) })

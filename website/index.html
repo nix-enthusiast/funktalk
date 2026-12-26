@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FunkTalk</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<a id="source" hidden title="Source code on GitHub" aria-label="Source code on GitHub">
+  <svg viewBox="0 0 80 80" aria-hidden="true">
+    <path class="fold" d="M0 0H80V80Z"/>
+    <g class="branch" transform="translate(56 22)">
+      <path d="M-7-8V9M-7 6C-7-1 7 3 7-6"/>
+      <circle cx="-7" cy="-10" r="3.6"/><circle cx="-7" cy="11" r="3.6"/><circle cx="7" cy="-8" r="3.6"/>
+    </g>
+  </svg>
+</a>
+<main>
+  <h1>Try FunkTalk</h1>
+  <div id="workspace">
+    <section id="terminal" aria-label="Terminal">
+      <div id="tools">
+        <button id="stop" hidden>Stop</button>
+        <button id="import">Import image</button>
+        <button id="export">Export image</button>
+        <button id="reset">Reset image</button>
+        <button id="clear">Clear screen</button>
+        <input id="file" type="file" hidden>
+      </div>
+      <div id="screen" role="log" tabindex="0" aria-label="Output"></div>
+      <label id="line">
+        <span id="prompt">funktalk:1&gt;</span>
+        <textarea id="input" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"
+          aria-label="Program" placeholder="Enter runs, Shift+Enter adds a line, ↑ previous, ↓ next"></textarea>
+      </label>
+    </section>
+    <nav id="examples" aria-label="Examples"><h2>Examples</h2></nav>
+  </div>
+
+  <button id="guide-button" aria-expanded="false" aria-controls="guide">How to use FunkTalk</button>
+  <article id="guide" hidden>
+    <p>Almost all of FunkTalk is one thing: the block, <code>{ parameters | body }</code>.
+    Click any program below to put it on the prompt, then press Enter. The image remembers
+    everything you define until you reset it.</p>
+
+    <h2>Names and functions</h2>
+    <p>Use <code>=</code> for a variable and <code>:</code> for a function. The last value of a block is its result.</p>
+    <pre>double: { n | n * 2 }
+x = 21
+double(x)</pre>
+
+    <h2>Choices</h2>
+    <p><code>?</code> means “if that went well” and <code>!</code> means “if it did not”.</p>
+    <pre>age = 20
+age &gt;= 18 ? "come in" ! "too young"</pre>
+
+    <h2>Lists and loops</h2>
+    <p>Loops are ordinary methods that take a block. Lists count from 1.</p>
+    <pre>list = [3, 1, 2]
+list.add(5)
+list.for({ n | print(n * n) })
+list.sorted</pre>
+
+    <h2>Errors</h2>
+    <p>The same two signs handle errors. A name after <code>!</code> picks one kind of error,
+    and a plain <code>!</code> takes any. Bugs, such as a misspelled method, still get through.</p>
+    <pre>half: { text | text.number / 2 }
+half("ten") ! NumberError { e | "sorry: " + e.text }</pre>
+
+    <h2>Classes</h2>
+    <p>Setting <code>self.x</code> in <code>init</code> creates a field. A method lists
+    <code>self</code> only if it uses it.</p>
+    <pre>class Pair {
+  init: { self, x, y | self.x = x; self.y = y }
+  +: { self, other | Pair.init(self.x + other.x, self.y + other.y) }
+  text: { self | "(" + self.x + ", " + self.y + ")" }
+}
+print(Pair.init(1, 2) + Pair.init(3, 4))</pre>
+
+    <h2>Processes</h2>
+    <p><code>&amp;</code> runs a block in the background, <code>-&gt;</code> sends to it and
+    <code>&lt;-</code> waits for an answer.</p>
+    <pre>{ me |
+  name &lt;- me
+  "Hello, " + name + "!" -&gt; me
+} &amp; greeter
+"Ada" -&gt; greeter
+print(&lt;- greeter)</pre>
+
+    <h2>The standard library</h2>
+    <p><code>include</code> gives you a module. <code>std</code> has <code>math</code>,
+    <code>random</code>, <code>files</code> and <code>time</code>.</p>
+    <pre>std = include("std")
+dice = std.random.generator()
+3.times({ print(dice.int(1, 6)) })</pre>
+
+    <h2>Looking around</h2>
+    <p><code>help</code> tells what is in a module, a class or any value, and what a function
+    does. For your own code it shows the comments above it that start with <code>##</code>.</p>
+    <pre>std = include("std")
+help(std)
+help(std.math)
+help("some text")</pre>
+
+    <h2>Your own image</h2>
+    <p>Build a <code>disco</code> project as an image, then load it here with <b>Import image</b>. It runs,
+    and you can go on from there.</p>
+    <p><code>disco build --session</code></p>
+    <p><b>Export image</b> saves your session as such a file, with its variables, classes and
+    background processes. Someone else can import it and go on where you stopped.</p>
+    <p>Programs can do the same: <code>save("my.image")</code> freezes everything that is going
+    on into a file, and <code>load("my.image").run()</code> or <code>.open()</code> starts it.</p>
+    <p>The whole language is described in <code>docs/language.md</code>.</p>
+  </article>
+</main>
+</body>
+</html>

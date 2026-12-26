@@ -1,0 +1,6 @@
+{ sleep(1); "tea is ready" } & kettle
+{ sleep(0.5); "toast is ready" } & toaster
+
+print("waiting...")
+print(<- toaster)
+print(<- kettle)

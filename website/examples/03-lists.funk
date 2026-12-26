@@ -1,0 +1,4 @@
+prices = [30, 12, 75, 8]
+cheap = prices.filter({ p | p < 50 })
+print("cheap:", cheap.sorted)
+prices.reduce(0, { sum, p | sum + p })

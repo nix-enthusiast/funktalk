@@ -1,0 +1,10 @@
+class Animal {
+  init: { self, name | self.name = name }
+  intro: { self | self.name + " says " + self.speak() }
+  speak: { "..." }
+}
+class Dog is Animal {
+  speak: { "woof" }
+}
+rex = Dog.init("Rex")
+rex.intro()
