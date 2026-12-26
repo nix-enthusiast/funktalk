@@ -1,0 +1,48 @@
+diff --git a/platforms/Cross/vm/sqAtomicOps.h b/platforms/Cross/vm/sqAtomicOps.h
+index 2fba38e..f29004e 100644
+--- a/platforms/Cross/vm/sqAtomicOps.h
++++ b/platforms/Cross/vm/sqAtomicOps.h
+@@ -203,7 +203,7 @@ AtomicGet(__int64 *target)
+ 
+ # else /* TARGET_OS_IS_IPHONE elif x86 variants etc */
+ 
+-#  if defined(__arm__) && (defined(__ARM_ARCH_6__) || defined(__ARM_ARCH_7A__))
++#  if defined(__wasm__) || (defined(__arm__) && (defined(__ARM_ARCH_6__) || defined(__ARM_ARCH_7A__)))
+ /* tpr - this is code intended for the Raspberry Pi Raspbian OS 
+  * We'll experimentally trust in our MMU to keep 64bit accesses atomic */
+ # define get64(variable) variable
+diff --git a/platforms/Cross/vm/sqExternalSemaphores.c b/platforms/Cross/vm/sqExternalSemaphores.c
+index 9faf2fd..921230c 100644
+--- a/platforms/Cross/vm/sqExternalSemaphores.c
++++ b/platforms/Cross/vm/sqExternalSemaphores.c
+@@ -57,7 +57,7 @@
+ #if !COGMTVM
+ sqOSThread ioVMThread; /* initialized in the various <plat>/vm/sqFooMain.c */
+ #endif
+-extern void forceInterruptCheck(void);
++extern sqInt forceInterruptCheck(void);
+ extern sqInt doSignalSemaphoreWithIndex(sqInt semaIndex);
+ 
+ /* Use 16-bit counters if possible, otherwise 32-bit */
+diff --git a/platforms/Cross/vm/sqVirtualMachine.h b/platforms/Cross/vm/sqVirtualMachine.h
+index 19e9a6b..2f4dbf2 100755
+--- a/platforms/Cross/vm/sqVirtualMachine.h
++++ b/platforms/Cross/vm/sqVirtualMachine.h
+@@ -233,7 +233,7 @@ typedef struct VirtualMachine {
+ 
+ #if VM_PROXY_MINOR > 5
+ 	sqInt (*isArray)(sqInt oop);
+-	void (*forceInterruptCheck)(void);
++	sqInt (*forceInterruptCheck)(void);
+ #endif
+ 
+ #if VM_PROXY_MINOR > 6
+@@ -534,7 +534,7 @@ sqInt superclassOf(sqInt classPointer);
+ unsigned int ioMicroMSecs(void);
+ usqLong  ioUTCMicroseconds(void);
+ usqLong  ioUTCMicrosecondsNow(void);
+-void forceInterruptCheck(void);
++sqInt forceInterruptCheck(void);
+ sqInt getThisSessionID(void);
+ sqInt ioFilenamefromStringofLengthresolveAliases(char* aCharBuffer, char* filenameIndex, sqInt filenameLength, sqInt resolveFlag);
+ sqInt vmEndianness(void);	
