@@ -1,0 +1,22 @@
+# Your own kinds of errors, and handling just those.
+
+class Shart is Error {
+  init: { self, volume | self.volume = volume }
+  text: { self | "sharted at " + self.volume + " dB" }
+}
+class SilentShart is Shart {
+  init: { super | super.init(0) }
+  text: { "nobody heard it, everybody knows" }
+}
+
+lunch: { food |
+  food == "beans" ? { error(Shart.init(90)) }
+  food == "sushi" ? { error(SilentShart.init()) }
+  food + " went fine"
+}
+
+Main: {
+  ["rice", "beans", "sushi"].for({ food |
+    print(lunch(food) ! Shart { e | "oh no: " + e.text })
+  })
+}

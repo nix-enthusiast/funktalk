@@ -1,0 +1,46 @@
+# The first FunkTalk program.
+
+class Person {
+  init: { self, name, surname, id |
+    self.name = name
+    self.surname = surname
+    self.id = id
+  }
+
+  greet: { self |
+    printf("Hello %s\n", self.name)
+  }
+}
+
+identify: { i |
+  i < 0 ? { return "negative" }
+  i > 0 and i < 1 ? { return "trigonometric" }
+  i % 2 == 0 ? { return "even" }
+  i % 5 == 0 ? { return "nice" } ! { return "not nice" }
+}
+
+Main: { args |
+  closure = { x | x * 2 }
+  print(closure(6))
+
+  p = Person.init("Foo", "Bar", 23)
+  p.greet()
+
+  array = [1, 2, 3, 4, 5]
+  array.for({ i | print(i, identify(i)) })
+
+  new_array = array.filter({ i | identify(i) == "even" }).map({ i | not ((i ^ 2) xor 1) })
+  print(new_array)
+
+  { read("Hello.txt") } ? { text | print(text) } ! { e | eprint("error: %e", e) }
+
+  # A process that answers whatever it is sent.
+  { me |
+    question <- me
+    question.upper + "!" -> me
+  } & client
+
+  "Hello, Server" -> client
+  answer <- client
+  print(answer)
+}

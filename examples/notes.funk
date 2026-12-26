@@ -1,0 +1,12 @@
+# A tiny notebook: type lines, end with an empty one. Notes are kept in notes.txt.
+
+Main: {
+  old = read("notes.txt").lines ! []
+  print("You have", old.size, "notes.")
+  old.for({ note | print(" -", note) })
+
+  { (line = input("new note: ")) != nil and line != "" }.while({
+    append("notes.txt", line + "\n")
+  })
+  print("Saved.")
+}
