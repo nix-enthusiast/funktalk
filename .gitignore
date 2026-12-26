@@ -1,0 +1,15 @@
+# Built
+/result
+/result-*
+target/
+__pycache__/
+
+# Made by `vmm clone`, for working on the VM itself
+opensmalltalk-vm/
+
+# Left behind by tests and examples
+/t.txt
+/notes.txt
+
+.direnv/
+.DS_Store
