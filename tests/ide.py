@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory() as d:
 sys.path.insert(0, str(ROOT / "website"))
 import server as website
 with tempfile.TemporaryDirectory() as d:
-    subprocess.run([sys.executable, ROOT / "website/static.py", d], check=True, capture_output=True)
+    subprocess.run([sys.executable, ROOT / "website/static.py", d, "--no-squeak"], check=True, capture_output=True)
     files = {p.name: p.read_bytes() for p in pathlib.Path(d, "squeak").iterdir()}
 server = website.Server(("127.0.0.1", 0), website.Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -155,8 +155,12 @@ def get(path):
 check("the files", sorted(files), ["desktop.wasm", "disk.js", "index.html", "info.json", "page.js", "worker.js"])
 check("both websites have the same", [n for n, text in files.items() if get("/squeak/" + n) != (200, text)], [])
 check("the page of Squeak", get("/squeak/"), (200, files["index.html"]))
+website.SQUEAK["source"] = f"http://127.0.0.1:{server.server_address[1]}/squeak/disk.js"
+check("Squeak, passed on", get("/squeak/squeak.zip"), (200, files["disk.js"]))
+website.SQUEAK["source"] = "http://127.0.0.1:1/"
+check("no Squeak", get("/squeak/squeak.zip")[0], 502)
 check("only these files", get("/squeak/ide.py")[0], 404)
-check("where Squeak comes from", json.loads(files["info.json"])["download"].startswith("https://files.squeak.org/"), True)
+check("where Squeak comes from", json.loads(files["info.json"])["source"].startswith("https://files.squeak.org/"), True)
 
 print(f"{passed} passed, {failed} failed")
 sys.exit(failed > 0)

@@ -14,6 +14,7 @@ def main():
     ap.add_argument("folder", type=pathlib.Path)
     ap.add_argument("--repository", default=server.REPOSITORY)
     ap.add_argument("--python", default=PYODIDE, help="where Pyodide is")
+    ap.add_argument("--no-squeak", action="store_true", help="do not download Squeak")
     a = ap.parse_args()
     a.folder.mkdir(parents=True, exist_ok=True)
     for name in ("index.html", "style.css", "page.js", "vm.js", "compiler.js", "sw.js"):
@@ -26,6 +27,16 @@ def main():
     squeak.mkdir(exist_ok=True)
     for f in [*(server.IDE / n for n in server.SQUEAK_PAGES), server.DESKTOP]:
         shutil.copyfile(f, squeak / f.name)
+    if not a.no_squeak:
+        file = squeak / server.SQUEAK["download"]
+        try:
+            with server.fetch_squeak() as source, open(file, "wb") as f:
+                shutil.copyfileobj(source, f)
+            if source.length or not zipfile.is_zipfile(file):
+                raise OSError("the file is damaged")
+        except OSError as e:                    # people can still choose the file themselves
+            file.unlink(missing_ok=True)
+            print(f"::warning::The website has no Squeak: {e}")
     (squeak / "info.json").write_text(json.dumps(server.SQUEAK))
     (a.folder / ".nojekyll").touch()
     for name in ("LICENSE", "THIRD-PARTY.md"):

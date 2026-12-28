@@ -6,7 +6,7 @@ Programs run in the browser, never here, and the server keeps no sessions: the p
 sends its image with every input and gets the next one back. Compiling happens in
 processes of their own, which are stopped if they take too long, so that the site
 can also be open to others."""
-import argparse, errno, json, os, pathlib, queue, re, socket, struct, subprocess, sys, tempfile, threading, time
+import argparse, errno, json, os, pathlib, queue, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -14,9 +14,10 @@ sys.path.insert(0, str(HERE.parent / "tools"))
 import host, session
 
 REPOSITORY = "https://github.com/nix-enthusiast/funktalk"
-# The Squeak that people can run. Their browser downloads it, this server never does.
-SQUEAK = {"name": "Squeak 6.1",
-          "download": "https://files.squeak.org/6.1/Squeak6.1-23976-32bit/Squeak6.1-23976-32bit.zip"}
+# The Squeak that people can run. Browsers may not download it from squeak.org, which
+# does not allow that to other websites, so they get it from this one.
+SQUEAK = {"name": "Squeak 6.1", "download": "squeak.zip",
+          "source": "https://files.squeak.org/6.1/Squeak6.1-23976-32bit/Squeak6.1-23976-32bit.zip"}
 IDE = HERE.parent / "ide"
 DESKTOP = HERE.parent / "vm/prebuilt/desktop.wasm"
 SQUEAK_PAGES = "index.html", "page.js", "worker.js", "disk.js"
@@ -35,6 +36,10 @@ def describe(**more):
     """info.json, what the page has to know."""
     return {"memory": host.HEAP // 1024 + 256, "room": host.HEAP - session.stkc.EDEN,
             "leastRoom": session.stkc.LEAST_ROOM, "examples": examples(), **more}
+
+def fetch_squeak():
+    """An open reply from squeak.org."""
+    return urllib.request.urlopen(urllib.request.Request(SQUEAK["source"], headers={"User-Agent": "FunkTalk"}), timeout=60)
 
 class Compilers:
     def __init__(self, image):
@@ -114,6 +119,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, TYPES[file.suffix], file.read_bytes())
         elif name == "squeak/desktop.wasm":
             self.reply(200, "application/wasm", DESKTOP.read_bytes())
+        elif name == "squeak/squeak.zip":
+            self.squeak()
         elif name == "squeak/info.json":
             self.reply(200, "application/json", json.dumps(SQUEAK).encode())
         elif name == "funktalk.wasm":
@@ -134,6 +141,23 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(204 if line is None else 200, "text/plain; charset=utf-8", line or b"")
         else:
             self.reply(404, "text/plain", b"not found")
+
+    def squeak(self):
+        """Passes it on from squeak.org while it arrives."""
+        try:
+            source = fetch_squeak()
+        except OSError as e:
+            print(f"cannot download {SQUEAK['source']}: {e}", file=sys.stderr, flush=True)
+            return self.reply(502, "text/plain", b"cannot reach squeak.org")
+        with source:
+            self.close_connection = True        # shows where it ends, if the length is unknown
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Connection", "close")
+            if source.length is not None:
+                self.send_header("Content-Length", str(source.length))
+            self.end_headers()
+            shutil.copyfileobj(source, self.wfile)
 
     def do_POST(self):
         size = self.headers.get("Content-Length") or ""

@@ -82,8 +82,10 @@ some that other machines let pass. Without a browser the screen is a file, which
 the tests look at it.
 
 The website has the same pages under `squeak/`, for its button "Run Squeak". There is no
-`ide.py` behind them: the browser downloads Squeak from squeak.org once, unpacks it and
-keeps the files in IndexedDB (`ide/disk.js`). `SQUEAK` in `website/server.py` says which.
+`ide.py` behind them: the browser downloads Squeak once, unpacks it and keeps the files in
+IndexedDB (`ide/disk.js`). `SQUEAK` in `website/server.py` says which. squeak.org does not
+let other websites download it, so `static.py` puts a copy on the site and `server.py`
+passes it on.
 
 ### Files
 

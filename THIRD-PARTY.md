@@ -65,3 +65,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Squeak
+
+The website has a copy of [Squeak](https://squeak.org) 6.1, unchanged, for its button "Run
+Squeak". It is not in this repository. Squeak shows its licenses when it starts, under
+"License", and they are at <https://squeak.org/license/>:
+
+- Most of it is Copyright (c) The Squeak Community, 1996-2022, under the MIT license, whose
+  text is above.
+- Parts are Copyright (c) Xerox Corp. 1981, 1982 and Copyright (c) Apple Computer, Inc.
+  1985-1996, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- The Bitstream Vera fonts are Copyright (c) Bitstream, Inc. They may be passed on as part
+  of other software, but not sold by themselves.

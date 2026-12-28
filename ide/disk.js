@@ -25,7 +25,7 @@ export const keep = (name, file) => change(files => files.put(file, name));
 export const drop = name => change(files => files.delete(name));
 
 /** Downloads the zip, or asks for it, and unpacks it onto the disk. */
-export async function fill({ name, download }, say, choose) {
+export async function fill({ name, download, source }, say, choose) {
   let zip;
   try {
     const reply = await fetch(download);
@@ -38,11 +38,11 @@ export async function fill({ name, download }, say, choose) {
       parts.push(value);
       size += value.length;
       const mb = n => Math.round(n / 1048576);
-      say(`Downloading ${name} from ${new URL(download).host}, only this time\n${mb(size)}${total ? ` of ${mb(total)}` : ""} MB`);
+      say(`Downloading ${name}, only this time\n${mb(size)}${total ? ` of ${mb(total)}` : ""} MB`);
     }
     zip = new Blob(parts);
   } catch {
-    zip = await choose(`${name} could not be downloaded. You can get the file yourself and choose it here:\n${download}`);
+    zip = await choose(`${name} could not be downloaded. You can get the file yourself and choose it here:\n${source}`);
   }
   say(`Unpacking ${name}…`);
   const files = await unzip(new Uint8Array(await zip.arrayBuffer()));

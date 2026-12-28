@@ -4,6 +4,7 @@
   lib,
   stdenvNoCC,
   makeWrapper,
+  cacert,
   git,
   python3,
   wasmtime,
@@ -23,6 +24,7 @@ stdenvNoCC.mkDerivation {
     wrap() {
       makeWrapper ${lib.getExe python3} "$out/bin/$1" --add-flags "$share/$2" \
         --set PYTHONDONTWRITEBYTECODE 1 \
+        --set-default SSL_CERT_FILE ${cacert}/etc/ssl/certs/ca-bundle.crt \
         --prefix PATH : ${
           lib.makeBinPath [
             git
