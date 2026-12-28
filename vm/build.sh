@@ -52,7 +52,7 @@ $WASM_CC -Os -fno-strict-aliasing -fwrapv -w \
   "$tmp/interp.c" "$here/sqWasm.c" \
   ${plugins[@]+"${plugins[@]}"} \
   "$cross"/{sqNamedPrims,sqVirtualMachine,sqExternalSemaphores,sqHeapMap,sqTicker}.c \
-  ${STRIP--Wl,--strip-all} -Wl,--table-base=1024 -Wl,-z,stack-size="$CSTACK" \
+  -Wl,--strip-all -Wl,--table-base=1024 -Wl,-z,stack-size="$CSTACK" \
   -Wl,--initial-memory=$((PAGES * 65536)) -Wl,--max-memory=$((MAX_PAGES * 65536)) \
   -o "$out"
 ls -l "$out"
