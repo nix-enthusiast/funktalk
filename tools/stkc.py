@@ -589,7 +589,8 @@ class Parser:
 # ------------------------------------------------------------ code generation
 
 SPECIAL = ("+ - < > <= >= = ~= * / \\\\ @ bitShift: // bitAnd: bitOr: at: at:put: size next "
-           "nextPut: atEnd == class . value value: do: new new: x y").split()
+           "nextPut: atEnd == class ~~ value value: do: new new: x y").split()
+EXT_A, EXT_B, NOP, MAX_LITERALS = 224, 225, 95, 4000
 PSEUDO = {"self", "super", "true", "false", "nil", "thisContext"}
 
 class Var:
@@ -600,6 +601,56 @@ class Var:
     @property
     def indirect(self):
         return self.captured and self.assigned
+
+class Label:
+    """A place in the bytecode, known when everything has its size."""
+
+class Jump:
+    """To a label. when: 'always', True or False."""
+    def __init__(self, when, to):
+        self.when, self.to, self.size = when, to, 1
+
+    def encode(self, d):
+        if 1 <= d <= 8:
+            return [{"always": 176, True: 184, False: 192}[self.when] + d - 1]
+        op = {"always": 237, True: 238, False: 239}[self.when]
+        return [op, d] if 0 <= d <= 255 else [EXT_B, d >> 8 & 255, op, d & 255]
+
+class Closure:
+    """Makes a block, whose code follows up to a label."""
+    def __init__(self, copied, params, to):
+        self.copied, self.params, self.to, self.size = copied, params, to, 3
+
+    def encode(self, d):
+        a = self.copied >> 3 << 4 | self.params >> 3
+        return ([EXT_A, a] if a else []) + ([EXT_B, d >> 8] if d > 255 else []) + [
+            250, (self.copied & 7) << 3 | self.params & 7, d & 255]
+
+def assemble(code):
+    """Bytes, labels, jumps and closures to bytes. Short forms where they reach."""
+    while True:
+        at, pos = {}, 0
+        for x in code:
+            if isinstance(x, Label):
+                at[id(x)] = pos
+            else:
+                pos += 1 if isinstance(x, int) else x.size
+        out, grown = bytearray(), False
+        for x in code:
+            if isinstance(x, int):
+                out.append(x)
+            elif not isinstance(x, Label):
+                d = at[id(x.to)] - len(out) - x.size
+                if not -32768 <= d <= 32767:
+                    return None
+                b = x.encode(d)
+                if len(b) > x.size:             # moves what follows, so start again
+                    x.size, grown = len(b), True
+                elif len(b) < x.size:           # it was longer in an earlier round
+                    b = [NOP] * (x.size - len(b)) + b
+                out += bytes(b)
+        if not grown:
+            return bytes(out)
 
 class Func:
     """A method or a real (not inlined) block."""
@@ -655,7 +706,7 @@ class MethodCompiler:
         while k is not img.nil:
             self.is_context |= k is img.named["Context"]
             k = k.data[0]
-        self.lits, self.keys, self.code = [], [], bytearray()
+        self.lits, self.keys, self.code = [], [], []
 
     def fail(self, n, msg):
         raise CompileError(f"{self.path}:{n.line}: in {self.node.sel}: {msg}")
@@ -740,10 +791,10 @@ class MethodCompiler:
             return ("global", self.img.globals[name])
         self.fail(n, f"unknown name '{name}'")
 
-    # -- pass 2: bytecode (V3 set with closures)
+    # -- pass 2: bytecode (the Sista V1 set)
 
     def emit(self, *b):
-        self.code += bytes(b)
+        self.code += b
         self.depth_seen()
     def depth_seen(self):
         self.max_depth = max(self.max_depth, self.depth)
@@ -751,31 +802,27 @@ class MethodCompiler:
     def lit(self, v):
         key = ("g", id(v)) if isinstance(v, Obj) else (type(v).__name__, repr(v))
         if key not in self.keys:
-            if len(self.lits) >= 250:
+            if len(self.lits) >= MAX_LITERALS:
                 raise CompileError(f"{self.path}: {self.node.sel} uses too many names and constants, split it up")
             self.keys.append(key)
             self.lits.append(self.img.literal(v))
         return self.keys.index(key)
 
+    def ext(self, op, i):
+        """An instruction with an index of any size."""
+        self.emit(*([EXT_A, i >> 8] if i > 255 else []), op, i & 255)
+
     def ref(self, op, kind, i):
         """op: 0 push, 1 store, 2 store and pop; kind: 0 field, 1 temp, 3 global"""
-        if kind == 0 and self.is_context:
-            if op:
-                raise CompileError(f"{self.path}: contexts are read-only here")
-            self.depth += 1
-            self.emit(132, 64, i)       # the form that is safe on live frames
-            return
+        if kind == 0 and self.is_context and op:
+            raise CompileError(f"{self.path}: contexts are read-only here")
         self.depth += {0: 1, 1: 0, 2: -1}[op]
-        if op == 0 and i < {0: 16, 1: 16, 3: 32}[kind]:
-            self.emit({0: 0, 1: 16, 3: 64}[kind] + i)
+        if op == 0 and i < {0: 16, 1: 12, 3: 16}[kind] and not (kind == 0 and self.is_context):
+            self.emit({0: 0, 1: 64, 3: 16}[kind] + i)
         elif op == 2 and i < 8 and kind != 3:
-            self.emit({0: 96, 1: 104}[kind] + i)
-        elif i < 64:
-            self.emit(128 + op, kind << 6 | i)
-        elif kind == 3 and op == 0:
-            self.emit(132, 4 << 5, i)
-        else:
-            raise CompileError(f"{self.path}: too many variables in {self.node.sel}")
+            self.emit({0: 200, 1: 208}[kind] + i)
+        else:                           # for a field of a context, the form that is safe on live frames
+            self.ext({0: (226, 243, 240), 1: (229, 245, 242), 3: (227, 244, 241)}[kind][op], i)
 
     def access(self, n, op):
         v = n.var
@@ -783,57 +830,55 @@ class MethodCompiler:
             slot = self.func_slots[id(v.func) if v.indirect else id(v)]
             if v.indirect:
                 self.depth += {0: 1, 1: 0, 2: -1}[op]
-                self.emit(140 + op, v.slot, slot)
+                self.emit(251 + op, v.slot, slot)
             else:
                 self.ref(op, 1, slot)
         elif isinstance(v, tuple):
             self.ref(op, 0, v[1]) if v[0] == "field" else self.ref(op, 3, self.lit(v[1]))
         else:
             self.depth += 1
-            self.emit({"self": 112, "super": 112, "true": 113, "false": 114, "nil": 115, "thisContext": 137}[v])
+            self.emit({"self": 76, "super": 76, "true": 77, "false": 78, "nil": 79, "thisContext": 82}[v])
 
     def push_lit(self, v):
         self.depth += 1
-        if isinstance(v, int) and not isinstance(v, bool) and -1 <= v <= 2:
-            self.emit(117 + v)
-        elif v is None or v is True or v is False:
-            self.emit({True: 113, False: 114, None: 115}[v])
+        if v is None or v is True or v is False:
+            self.emit({True: 77, False: 78, None: 79}[v])
+        elif isinstance(v, int) and v in (0, 1):
+            self.emit(80 + v)
+        elif isinstance(v, int) and -32768 <= v <= 32767:
+            self.emit(*([] if 0 <= v <= 255 else [EXT_B, v >> 8 & 255]), 232, v & 255)
+        elif isinstance(v, Char) and ord(v) < 256:
+            self.emit(233, ord(v))
         else:
             i = self.lit(v)
-            self.emit(32 + i) if i < 32 else self.emit(128, 128 | i) if i < 64 else self.emit(132, 96, i)
+            self.emit(32 + i) if i < 32 else self.ext(228, i)
 
     def send(self, sel, nargs, sup=False):
         self.depth -= nargs
         if not sup and sel in SPECIAL:
-            self.emit(176 + SPECIAL.index(sel))
+            self.emit(96 + SPECIAL.index(sel))
             return
         i = self.lit(Sym(sel))
-        if sup:
-            self.emit(133, nargs << 5 | i) if i < 32 and nargs < 8 else self.emit(132, 32 | nargs, i)
-        elif i < 16 and nargs < 3:
-            self.emit(208 + 16 * nargs + i)
-        elif i < 32 and nargs < 8:
-            self.emit(131, nargs << 5 | i)
+        if not sup and i < 16 and nargs < 3:
+            self.emit(128 + 16 * nargs + i)
         else:
-            self.emit(132, nargs, i)
+            self.emit(*([EXT_A, i >> 5] if i > 31 else []), *([EXT_B, nargs >> 3] if nargs > 7 else []),
+                      235 if sup else 234, (i & 31) << 3 | nargs & 7)
 
-    def jump(self, op):
-        """op: 'always', True or False. Returns a patch position."""
-        if op != "always":
+    def jump(self, when):
+        """when: 'always', True or False. Returns the label to land on."""
+        if when != "always":
             self.depth -= 1
-        self.emit({"always": 164, True: 168, False: 172}[op], 0)
-        return len(self.code)
-    def land(self, at):
-        d = len(self.code) - at
-        if d > 1023:
-            raise CompileError(f"{self.path}: {self.node.sel} is too long, split it up")
-        self.code[at - 2] += d >> 8
-        self.code[at - 1] = d & 255
-    def jump_back(self, target):
-        d = target - (len(self.code) + 2)
-        if d < -1024:
-            raise CompileError(f"{self.path}: loop in {self.node.sel} is too long, split it up")
-        self.emit(164 + (d >> 8), d & 255)
+        to = Label()
+        self.code.append(Jump(when, to))
+        return to
+    def land(self, label):
+        self.code.append(label)
+    def here(self):
+        self.land(label := Label())
+        return label
+    def jump_back(self, label):
+        self.code.append(Jump("always", label))
 
     def layout(self, func, params):
         """Assign frame slots and emit the prologue. Returns the slot count."""
@@ -859,13 +904,13 @@ class MethodCompiler:
         block = func.parent is not None
         if moved:
             self.depth += 1
-            self.emit(138, len(moved))
+            self.emit(231, len(moved))
             if not block:
                 self.ref(2, 1, base)
         if block:
             for _ in range(i - base - bool(moved)):
                 self.depth += 1
-                self.emit(115)
+                self.emit(79)
         return i
 
     def body(self, stmts, last="self"):
@@ -874,13 +919,13 @@ class MethodCompiler:
             if s.kind == "return":
                 self.expr(s.value)
                 self.depth -= 1
-                self.emit(124)
+                self.emit(92)
                 return True
             self.expr(s)
             if last == "value" and k == len(stmts) - 1:
                 return False
             self.depth -= 1
-            self.emit(135)
+            self.emit(216)
         if last == "value":
             self.push_lit(None)
         return False
@@ -923,12 +968,12 @@ class MethodCompiler:
             val_b = a[0] if s.startswith("ifNotNil:") else a[1] if len(a) > 1 else None
             self.expr(n.rcvr)
             self.depth += 1
-            self.emit(136)
+            self.emit(83)
             self.push_lit(None)
             self.send("==", 1)
             def when_nil():
                 self.depth -= 1
-                self.emit(135)
+                self.emit(216)
                 self.inline(nil_b) if nil_b else self.push_lit(None)
             def when_value():
                 if val_b is None:
@@ -937,7 +982,7 @@ class MethodCompiler:
                     self.access(Node("name", n.line, var=val_b.vars[0]), 2)
                 else:
                     self.depth -= 1
-                    self.emit(135)
+                    self.emit(216)
                 self.inline(val_b)
             at = self.jump(False)
             start = self.depth
@@ -955,20 +1000,20 @@ class MethodCompiler:
             self.access(var, 2)
             if not limit_const:
                 self.expr(a[0])                 # limit stays on the stack
-            top = len(self.code)
+            top = self.here()
             if limit_const:
                 self.access(var, 0)
                 self.expr(a[0])
                 self.send("<=", 1)
             else:
                 self.depth += 1
-                self.emit(136)
+                self.emit(83)
                 self.access(var, 0)
                 self.send(">=", 1)
             out = self.jump(False)
             self.inline(a[1])
             self.depth -= 1
-            self.emit(135)
+            self.emit(216)
             self.access(var, 0)
             self.push_lit(1)
             self.send("+", 1)
@@ -977,14 +1022,14 @@ class MethodCompiler:
             self.land(out)
             if not limit_const:
                 self.depth -= 1
-                self.emit(135)
+                self.emit(216)
             self.push_lit(None)
         else:
-            top = len(self.code)
+            top = self.here()
             self.inline(n.rcvr)
             if s == "repeat":
                 self.depth -= 1
-                self.emit(135)
+                self.emit(216)
                 self.jump_back(top)
                 self.push_lit(None)             # not reached, keeps the depth right
                 return
@@ -992,7 +1037,7 @@ class MethodCompiler:
             if a:
                 self.inline(a[0])
                 self.depth -= 1
-                self.emit(135)
+                self.emit(216)
             self.jump_back(top)
             self.land(out)
             self.push_lit(None)
@@ -1010,7 +1055,7 @@ class MethodCompiler:
             for x in n.items:
                 self.expr(x)
             self.depth += 1 - len(n.items)
-            self.emit(138, 128 | len(n.items))
+            self.emit(231, 128 | len(n.items))
         elif k == "cascade":
             self.expr(n.rcvr)
             sup = n.rcvr.kind == "name" and n.rcvr.name == "super"
@@ -1018,13 +1063,13 @@ class MethodCompiler:
                 last = i == len(n.msgs) - 1
                 if not last:
                     self.depth += 1
-                    self.emit(136)
+                    self.emit(83)
                 for x in m.args:
                     self.expr(x)
                 self.send(m.sel, len(m.args), sup)
                 if not last:
                     self.depth -= 1
-                    self.emit(135)
+                    self.emit(216)
         elif k == "send":
             if n.inl:
                 self.inlined(n)
@@ -1050,14 +1095,14 @@ class MethodCompiler:
         for u in copied:
             self.ref(0, 1, self.func_slots[id(u)])
         self.depth += 1 - len(copied)
-        self.emit(143, len(copied) << 4 | len(n.params), 0, 0)
-        at, slots, depth = len(self.code), self.func_slots, self.depth
+        end = Label()
+        self.code.append(Closure(len(copied), len(n.params), end))
+        slots, depth = self.func_slots, self.depth
         self.depth = len(n.params) + len(copied)
         self.layout(f, len(n.params))
         if not self.body(n.stmts, "value"):
-            self.emit(125)
-        size = len(self.code) - at
-        self.code[at - 2], self.code[at - 1] = size >> 8, size & 255
+            self.emit(94)
+        self.land(end)
         self.func_slots, self.depth = slots, depth
 
     def compile(self):
@@ -1079,21 +1124,24 @@ class MethodCompiler:
             self.lits.append(img.literal([Sym(n.prim[0]), Sym(n.prim[1]), 0, 0]))
             n.prim = 117
         if n.prim:
-            self.emit(139, n.prim & 255, n.prim >> 8)
+            self.emit(248, n.prim & 255, n.prim >> 8)
         temps = self.layout(f, len(n.params))
         if not self.body(n.stmts):
-            self.emit(120)
+            self.emit(88)
         if temps > 60:
             self.fail(n, "too many variables")
         frame = temps + self.max_depth + 1
         if frame > 56:
             self.fail(n, "expression is too deep")
+        code = assemble(self.code)
+        if code is None:
+            self.fail(n, f"{n.sel} is too long, split it up")
         # The last two literals are what the VM and debugger expect.
         self.lits += [img.symbol(n.sel), self.binding()]
         m = Obj(img.named["CompiledMethod"].hash, 24)
         m.header = (len(self.lits) | bool(n.prim) << 16 | (frame > 16) << 17
-                    | temps << 18 | len(n.params) << 24) << 1 | 1
-        m.lits, m.code = self.lits, bytes(self.code) + bytes(4)
+                    | temps << 18 | len(n.params) << 24) << 1 | 1 | 1 << 31
+        m.lits, m.code = self.lits, code + bytes(4)
         img.add(m)
         img.install(self.cls, n.sel, m)
 

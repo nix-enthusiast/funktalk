@@ -41,7 +41,14 @@ call. `website/page.js` does the same in the browser.
 
 `tools/stkc.py` is the compiler. The image has none of its own, so stkc writes
 new classes and methods straight into the image file. `tools/funktalk.py` is its
-front end for `.funk`. For `.st` it reads GNU Smalltalk's bracket syntax. `lib/` is compiled into every program:
+front end for `.funk`. For `.st` it reads GNU Smalltalk's bracket syntax.
+
+It writes the Sista V1 bytecodes. The methods that come with `tiny.image` still use
+the older V3 set, and so does code in images saved by older versions. That is fine:
+the sign of a method's header says which set it uses, and the VM knows both.
+A method can have 4000 names and constants and about 32 KB of code.
+
+`lib/` is compiled into every program:
 
 - `exceptions.st`: `on:do:`, `ensure:`, `ifCurtailed:`, `signal:`, `return:`,
   `retry`, `pass`, `resume:`. Unhandled errors print a stack trace. In the main

@@ -12,6 +12,7 @@ cd "$tmp" || exit                       # some of them write files
 t vm "$root/vm/update.sh" --check
 t language "$root/bin/funk" "$root/tests/lang.funk"
 t libraries "$root/bin/funk" "$root/tests/tests.st"
+t limits python3 "$root/tests/limits.py"
 t errors "$root/tests/errors.sh"
 t modules "$root/tests/modules.sh"
 t sessions python3 "$root/tests/session.py"
