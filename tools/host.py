@@ -24,7 +24,7 @@ def compile_program(paths):
     return img.to_bytes(heap=HEAP)[1]
 
 def is_image(data):
-    return len(data) >= 80 and struct.unpack_from("<I", data)[0] == 6521
+    return len(data) >= 80 and struct.unpack_from("<I", data)[0] in stkc.FORMATS
 
 def is_session(data):
     """Was it made at a prompt? Then it can go on at one."""

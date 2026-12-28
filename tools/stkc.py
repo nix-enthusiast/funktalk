@@ -31,6 +31,8 @@ class CompileError(Exception):
 
 POINTERS = range(1, 6)
 CONTEXT = 36                    # class index of stack frames
+FULL_BLOCK = 38                 # and of blocks whose code is an object of its own
+FORMATS = 6521, 6521 | 512      # 32-bit Spur: with one set of bytecodes, with two
 
 class Obj:
     """One heap object. `data` is a list of references/ints for pointer objects,
@@ -51,7 +53,7 @@ class Image:
         d = path if isinstance(path, bytes) else open(path, "rb").read()
         path = "the image" if isinstance(path, bytes) else path
         self.classvars = {}
-        if len(d) < 80 or struct.unpack_from("<I", d)[0] != 6521:
+        if len(d) < 80 or struct.unpack_from("<I", d)[0] not in FORMATS:
             raise CompileError(f"{path}: not a 32-bit little-endian Spur image")
         self.head = bytearray(d[:64])
         size, base, special = struct.unpack_from("<III", d, 8)
@@ -218,16 +220,16 @@ class Image:
     def subclass(self, sup, name, ivars, title=None):
         fmt = sup.data[2] >> 1
         kind, total = fmt >> 16, (fmt & 0xFFFF) + len(ivars)
-        if kind not in (0, 1):
+        if kind not in (0, 1) and sup not in (self.named.get("Block"), self.named.get("CompiledMethod")):
             raise CompileError(f"cannot subclass {self.name_of(sup)}: only plain classes are supported")
         metaclass = self.named["Metaclass"]
         idx = self.next_class
         self.next_class += 2
         meta = self.add(Obj(metaclass.hash, 1, idx))
-        cls = self.add(Obj(idx, 1, idx + 1))
+        cls = self.add(Obj(idx, 1, FULL_BLOCK if name == "FullBlockClosure" else idx + 1))
         meta.data = [self.meta(sup), self.method_dict(), self.meta(sup).data[2], cls]
         d = self.new("Dictionary", [small(0), self.new("Array", [self.nil] * 4)], 1)
-        cls.data = [sup, self.method_dict(), small((1 << 16 if total else 0) | total),
+        cls.data = [sup, self.method_dict(), small((kind << 16 if kind > 1 else 1 << 16 if total else 0) | total),
                     self.literal(title or name), self.new("Array", [self.literal(i) for i in ivars]), d]
         for c in (meta, cls):
             page, slot = divmod(c.hash, 1024)
@@ -269,6 +271,7 @@ class Image:
         return objects, len(data)
 
     def to_bytes(self, headroom=None, heap=None):
+        struct.pack_into("<I", self.head, 0, FORMATS[1])
         # Keep the five objects Spur expects first, then whatever is reachable.
         order, seen = [], set()
         stack = [self.special] + self.objs[4::-1]
@@ -707,6 +710,7 @@ class MethodCompiler:
             self.is_context |= k is img.named["Context"]
             k = k.data[0]
         self.lits, self.keys, self.code = [], [], []
+        self.full = FULL_BLOCK in img.classes       # not in images from before
 
     def fail(self, n, msg):
         raise CompileError(f"{self.path}:{n.line}: in {self.node.sel}: {msg}")
@@ -859,10 +863,17 @@ class MethodCompiler:
             self.emit(96 + SPECIAL.index(sel))
             return
         i = self.lit(Sym(sel))
+        above = 0
+        if sup and self.func.parent and self.full:      # such code has no class of its own
+            c = self.lit(self.cls)
+            self.depth += 1
+            self.emit(32 + c) if c < 32 else self.ext(228, c)
+            self.depth -= 1
+            above = 64
         if not sup and i < 16 and nargs < 3:
             self.emit(128 + 16 * nargs + i)
         else:
-            self.emit(*([EXT_A, i >> 5] if i > 31 else []), *([EXT_B, nargs >> 3] if nargs > 7 else []),
+            self.emit(*([EXT_A, i >> 5] if i > 31 else []), *([EXT_B, above | nargs >> 3] if above or nargs > 7 else []),
                       235 if sup else 234, (i & 31) << 3 | nargs & 7)
 
     def jump(self, when):
@@ -901,7 +912,7 @@ class MethodCompiler:
                 slots[id(v)] = i
                 i += 1
         self.func_slots = slots
-        block = func.parent is not None
+        block = func.parent is not None and not self.full
         if moved:
             self.depth += 1
             self.emit(231, len(moved))
@@ -1095,15 +1106,54 @@ class MethodCompiler:
         for u in copied:
             self.ref(0, 1, self.func_slots[id(u)])
         self.depth += 1 - len(copied)
-        end = Label()
-        self.code.append(Closure(len(copied), len(n.params), end))
-        slots, depth = self.func_slots, self.depth
-        self.depth = len(n.params) + len(copied)
-        self.layout(f, len(n.params))
-        if not self.body(n.stmts, "value"):
-            self.emit(94)
-        self.land(end)
-        self.func_slots, self.depth = slots, depth
+        outer = self.func, self.func_slots, self.depth
+        if self.full:
+            self.ext(249, len(self.lits))
+            self.emit(len(copied))
+            rest = self.lits, self.keys, self.code, self.max_depth
+            m = self.img.add(Obj(self.img.named["CompiledBlock"].hash, 24))
+            rest[0].append(m)
+            rest[1].append(("block", id(m)))
+            self.begin(f, [], [])
+            self.finish(m, n, len(n.params), False)
+            m.lits.append(None)                 # the code around it, see finish
+            self.lits, self.keys, self.code, self.max_depth = rest
+        else:
+            end = Label()
+            self.code.append(Closure(len(copied), len(n.params), end))
+            self.func = f
+            self.depth = len(n.params) + len(copied)
+            self.layout(f, len(n.params))
+            if not self.body(n.stmts, "value"):
+                self.emit(94)
+            self.land(end)
+        self.func, self.func_slots, self.depth = outer
+
+    def begin(self, func, lits, keys):
+        self.func, self.lits, self.keys, self.code = func, lits, keys, []
+        self.depth = self.max_depth = 0
+
+    def finish(self, m, n, params, prim):
+        """The rest of a method, or of a block that is an object of its own."""
+        block = self.func.parent is not None
+        temps = self.layout(self.func, params)
+        if not self.body(n.stmts, "value" if block else "self"):
+            self.emit(94 if block else 88)
+        frame = temps + self.max_depth + 1
+        if temps > 60:
+            self.fail(n, "too many variables")
+        if frame > 56:
+            self.fail(n, "expression is too deep")
+        code = assemble(self.code)
+        if code is None:
+            self.fail(n, f"{self.node.sel} is too long, split it up")
+        m.lits, m.code = self.lits, code + bytes(4)
+        for x in m.lits:                        # its blocks point back
+            if isinstance(x, Obj) and x.lits and x.lits[-1] is None:
+                x.lits[-1] = m
+        literals = len(m.lits) + (1 if block else 2)
+        m.header = (literals | prim << 16 | (frame > 16) << 17
+                    | temps << 18 | params << 24) << 1 | 1 | 1 << 31
 
     def compile(self):
         n, img = self.node, self.img
@@ -1118,30 +1168,17 @@ class MethodCompiler:
             f.vars.append(scope[v])
         for s in n.stmts:
             self.resolve(s, f, scope)
-        self.depth = self.max_depth = 0
+        self.begin(f, [], [])
         if isinstance(n.prim, tuple):           # looked up by name when first called
             self.keys.append(None)
             self.lits.append(img.literal([Sym(n.prim[0]), Sym(n.prim[1]), 0, 0]))
             n.prim = 117
         if n.prim:
             self.emit(248, n.prim & 255, n.prim >> 8)
-        temps = self.layout(f, len(n.params))
-        if not self.body(n.stmts):
-            self.emit(88)
-        if temps > 60:
-            self.fail(n, "too many variables")
-        frame = temps + self.max_depth + 1
-        if frame > 56:
-            self.fail(n, "expression is too deep")
-        code = assemble(self.code)
-        if code is None:
-            self.fail(n, f"{n.sel} is too long, split it up")
-        # The last two literals are what the VM and debugger expect.
-        self.lits += [img.symbol(n.sel), self.binding()]
         m = Obj(img.named["CompiledMethod"].hash, 24)
-        m.header = (len(self.lits) | bool(n.prim) << 16 | (frame > 16) << 17
-                    | temps << 18 | len(n.params) << 24) << 1 | 1 | 1 << 31
-        m.lits, m.code = self.lits, code + bytes(4)
+        self.finish(m, n, len(n.params), bool(n.prim))
+        # The last two literals are what the VM and debugger expect.
+        m.lits += [img.symbol(n.sel), self.binding()]
         img.add(m)
         img.install(self.cls, n.sel, m)
 

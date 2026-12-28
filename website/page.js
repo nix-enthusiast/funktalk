@@ -142,7 +142,7 @@ function run(program, args, answer) {
 
 /** Images ask for spare memory. Give this one what the VM's fixed memory leaves. */
 function fitted(bytes, name = "This image") {
-  if (bytes.length < 80 || new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true) !== 6521)
+  if (bytes.length < 80 || ![6521, 7033].includes(new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true)))
     throw new Error(`${name} is not a FunkTalk image`);
   const room = info.room - bytes.length;
   if (room < info.leastRoom) throw new Error(`${name} is too big for this VM's ${info.memory} KB`);

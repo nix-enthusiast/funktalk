@@ -128,7 +128,7 @@ MethodContext extend [
         class := receiver class.
         text := closureOrNil isNil ifTrue: [''] ifFalse: ['[] in '].
         text := text , class name.
-        self method methodClass == class ifFalse: [
+        self method methodClass name = class name ifFalse: [
             text := text , '(' , self method methodClass name , ')'].
         ^ text , '>>' , self method selector
     ]
