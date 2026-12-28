@@ -147,8 +147,46 @@ test_fields: { s |
   s.check("addField can be replaced", [n.log, n.x, n.y], [["x", "y"], 1, 2])
 }
 
+class Counter {
+  runs: { 0 }
+  runs=: { v | Self.runs = v }
+  first: { Self.runs += 1; 0 }
+  count: { Self.first() }
+  count=: { value | value < 0 ? { error("no negatives") } ! { Self.count = value } }
+  limit: { 100 }
+  init: { Self.count += 1 }
+  made: { self | Self.count }
+}
+class Small is Counter { limit: { 10 } }
+class Temp {
+  celsius: { 20 }
+  celsius=: { v | Self.celsius = v }
+  fahrenheit: { Self.celsius * 9 // 5 + 32 }
+  fahrenheit=: { v | Self.celsius = (v - 32) * 5 // 9 }
+  note: { "none" }
+  note=: { v | Temp.note = v }
+}
+
+test_statics: { s |
+  s.check("static first value", [Counter.count, Counter.count, Counter.runs], [0, 0, 1])
+  a = Counter.init(); Small.init()
+  s.check("static is shared", [Counter.count, Small.count, a.made(), a.count], [2, 2, 2, 2])
+  Counter.count += 5
+  s.check("static update from outside", Counter.count, 7)
+  s.check("static setter decides", [{ Counter.count = 0 - 1 } ! { e | e.text }, Counter.count], ["no negatives", 7])
+  s.check("static constant", [Counter.limit, Small.limit], [100, 10])
+  before = Temp.fahrenheit
+  Temp.fahrenheit = 212
+  s.check("static calculated", [before, Temp.celsius, Temp.fahrenheit], [68, 100, 212])
+  Temp.note = nil
+  s.check("static set to nil", Temp.note, nil)
+  s.check("static set before it is read", { Other.n = 3; Other.n }.value, 3)
+}
+class Other { n: { error("never") } n=: { v | Self.n = v } }
+
 Main: {
   s = Score.init()
+  test_statics(s)
   test_updates(s)
   test_format(s)
   test_fields(s)

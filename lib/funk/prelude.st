@@ -166,7 +166,7 @@ Object extend [
         ^ Bug new
             receiver: self;
             signal: self kindText , ' has no ' , (self operatorText: name) ,
-                (count = 0 ifTrue: [''] ifFalse: [
+                ((count = 0 or: [(name at: name size) = $= and: [name size > 1]]) ifTrue: [''] ifFalse: [
                     ' taking ' , count printString , (count = 1 ifTrue: [' value'] ifFalse: [' values'])]) ,
                 (self hintFor: aMessage selector asString)
     ]
@@ -616,6 +616,13 @@ Object subclass: Mailbox [
 
 "What travels through a pipeline once a step has failed on it: either the error,
  or the value the handler gave instead. The remaining steps let it pass."
+"What a class keeps for  count: { 0 }  when it has a setter that assigns Self.count."
+Object subclass: StoredValue [
+    | known value |
+    get: aBlock [ known isNil ifTrue: [self set: aBlock value]. ^ value ]
+    set: anObject [ known := true. value := anObject. ^ value ]
+]
+
 "Goes through its keys in the order in which they came."
 Dictionary subclass: OrderedDictionary [
     | order |

@@ -138,6 +138,18 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
 - `obj.fields` is a dictionary of the names and values of its fields, in order:
   `obj.fields.for({ name, value | ... })`. It is a copy, changing it does not change the
   object. `Dog.fields` has the names, with `nil` for the values.
+- In a class `Self` is the class itself. A method without `self` belongs to the class:
+  `limit: { 100 }` is a constant, `Dog.limit`. For a value that can change, write its
+  setter too, one that assigns `Self.count`:
+
+      class Dog {
+        count: { 0 }                                  # its first value, runs once
+        count=: { value | Self.count = value }
+        init: { Self.count += 1 }
+      }
+
+  `Dog.count = 5` always goes through that setter, also inside the class. Only the setter
+  itself reaches the value directly. Subclasses share it.
 - `super.speak()` calls the parent's version.
 - Define `text` to choose how `print` shows an object, and operators by name:
   `+: { self, other | ... }`
