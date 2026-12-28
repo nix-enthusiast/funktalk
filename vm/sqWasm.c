@@ -19,13 +19,18 @@ extern sqInt readImageFromFileHeapSizeStartingAt(sqImageFile, usqInt, squeakFile
 extern sqInt forceInterruptCheck(void);
 extern void ioInitExternalSemaphores(void);
 
-static _Alignas(65536) char heap[HEAP_BYTES];
-static int heapTaken, running;
+static int running;
 char imageName[1024];	/* the interpreter reads this directly */
 static int argCount;
 static char **args;
 
 /* ---- memory ---- */
+
+#ifdef DESKTOP
+extern usqInt sqAllocateMemory(usqInt minHeapSize, usqInt desiredHeapSize);	/* there it can grow */
+#else
+static _Alignas(65536) char heap[HEAP_BYTES];
+static int heapTaken;
 
 usqInt sqAllocateMemory(usqInt minHeapSize, usqInt desiredHeapSize)
 {
@@ -45,6 +50,7 @@ void *sqAllocateMemorySegmentOfSizeAboveAllocatedSizeInto(usqInt size, void *min
 { return 0; }	/* fixed heap: Spur sees "out of memory" and garbage collects */
 
 void sqDeallocateMemorySegmentAtOfSize(void *addr, sqInt sz) {}
+#endif
 
 /* ---- time ---- */
 
@@ -79,7 +85,11 @@ int ioHeartbeatMilliseconds(void) { return 0; }
 void ioSetHeartbeatMilliseconds(int ms) {}
 unsigned long ioHeartbeatFrequency(int reset) { return 0; }
 void ioInitThreads(void) {}
+#ifndef DESKTOP
 sqInt ioProcessEvents(void) { return 0; }
+#else
+extern sqInt ioProcessEvents(void);
+#endif
 sqInt ioRelinquishProcessorForMicroseconds(sqInt us)
 {
 	extern usqLong getNextWakeupUsecs(void);
@@ -93,6 +103,9 @@ sqInt ioRelinquishProcessorForMicroseconds(sqInt us)
 		struct timespec t = { us / 1000000, (us % 1000000) * 1000 };
 		nanosleep(&t, 0);
 	}
+#ifdef DESKTOP
+	ioProcessEvents();
+#endif
 	forceInterruptCheck();
 	return 0;
 }
@@ -156,24 +169,28 @@ void error(const char *msg)
 /* ---- no screen, no input ---- */
 
 sqInt ioBeep(void) { return 0; }
+#ifdef DESKTOP
+#include "desktop.c"
+#else
 sqInt ioScreenSize(void) { return (640 << 16) | 480; }
 sqInt ioScreenDepth(void) { return 32; }
 double ioScreenScaleFactor(void) { return 1.0; }
 sqInt ioHasDisplayDepth(sqInt d) { return 1; }
-sqInt ioSetDisplayMode(sqInt w, sqInt h, sqInt d, sqInt f) { return 0; }
-sqInt ioSetFullScreen(sqInt f) { return 0; }
-sqInt ioForceDisplayUpdate(void) { return 0; }
 sqInt ioShowDisplay(sqInt b, sqInt w, sqInt h, sqInt d, sqInt l, sqInt r, sqInt t, sqInt bt) { return 0; }
-void ioNoteDisplayChangedwidthheightdepth(void *b, int w, int h, int d) {}
-sqInt ioFormPrint(sqInt b, sqInt w, sqInt h, sqInt d, double hs, double vs, sqInt l) { return 0; }
-sqInt ioSetCursor(sqInt b, sqInt x, sqInt y) { return 0; }
-sqInt ioSetCursorWithMask(sqInt b, sqInt m, sqInt x, sqInt y) { return 0; }
-sqInt ioSetCursorARGB(sqInt b, sqInt w, sqInt h, sqInt x, sqInt y) { return 0; }
 sqInt ioSetInputSemaphore(sqInt i) { return 1; }
 sqInt ioGetNextEvent(sqInputEvent *e) { memset(e, 0, sizeof *e); return 0; }
 sqInt clipboardSize(void) { return 0; }
 sqInt clipboardReadIntoAt(sqInt n, sqInt b, sqInt i) { return 0; }
 sqInt clipboardWriteFromAt(sqInt n, sqInt b, sqInt i) { return 0; }
+#endif
+sqInt ioSetDisplayMode(sqInt w, sqInt h, sqInt d, sqInt f) { return 0; }
+sqInt ioSetFullScreen(sqInt f) { return 0; }
+sqInt ioForceDisplayUpdate(void) { return 0; }
+void ioNoteDisplayChangedwidthheightdepth(void *b, int w, int h, int d) {}
+sqInt ioFormPrint(sqInt b, sqInt w, sqInt h, sqInt d, double hs, double vs, sqInt l) { return 0; }
+sqInt ioSetCursor(sqInt b, sqInt x, sqInt y) { return 0; }
+sqInt ioSetCursorWithMask(sqInt b, sqInt m, sqInt x, sqInt y) { return 0; }
+sqInt ioSetCursorARGB(sqInt b, sqInt w, sqInt h, sqInt x, sqInt y) { return 0; }
 
 /* Everything is linked in; there are no loadable modules. */
 void *ioLoadModule(char *name) { return 0; }
@@ -249,11 +266,6 @@ static void consoleWriteTo(void)
 			vm->stackIntegerValue(0) == 2 ? stderr : stdout);
 	vm->pop(2);
 }
-/* Called directly: the interpreter proxy declares them with a result, which they
- * do not have, and Wasm refuses such calls. */
-extern void popPush(sqInt n, sqInt oop) __asm__("popthenPush");
-extern void pushRemappable(sqInt oop) __asm__("pushRemappableOop");
-
 /* File names come as Smalltalk strings. */
 static int nameArgument(sqInt oop, char *buf, size_t size)
 {
@@ -272,12 +284,12 @@ static void answerError(sqInt args, const char *why)
 	sqInt text = vm->stringForCString(why), box;
 
 	if (!text) { vm->primitiveFail(); return; }
-	pushRemappable(text);
+	vm->pushRemappableOop(text);
 	box = vm->instantiateClassindexableSize(vm->classArray(), 1);
 	text = vm->popRemappableOop();
 	if (!box) { vm->primitiveFail(); return; }
 	vm->storePointerofObjectwithValue(0, box, text);
-	popPush(args + 1, box);
+	vm->popthenPush(args + 1, box);
 }
 static sqInt newString(const char *bytes, size_t n)
 {
@@ -301,11 +313,11 @@ static void consoleReadFile(void)
 	if (fseek(f, 0, SEEK_END) || (size = ftell(f)) < 0 || fseek(f, 0, SEEK_SET)) {
 		answerError(1, strerror(errno));
 	}
-	else if (size > (long)sizeof heap / 2) answerError(1, "The file is too big for this memory");
+	else if (size > HEAP_BYTES / 2) answerError(1, "The file is too big for this memory");
 	else if (!(s = newString(0, size))) vm->primitiveFail();
 	else if (size && fread(vm->firstIndexableField(s), 1, size, f) != (size_t)size)
 		answerError(1, errno ? strerror(errno) : "The file could not be read");
-	else popPush(2, s);
+	else vm->popthenPush(2, s);
 	fclose(f);
 }
 /* primitiveWriteFile:text:append: name text aBoolean -> self */
@@ -341,11 +353,11 @@ static void consoleReadLine(void)
 
 	fflush(stdout);
 	if (n < 0) n = getline(&line, &room, stdin);
-	if (n < 0) { popPush(1, vm->nilObject()); return; }
+	if (n < 0) { vm->popthenPush(1, vm->nilObject()); return; }
 	while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) n--;
 	if (!(s = newString(line, n))) { vm->primitiveFail(); return; }
 	n = -1;
-	popPush(1, s);
+	vm->popthenPush(1, s);
 }
 static sqInt setInterpreter(struct VirtualMachine *vm) { return 1; }
 /* A module exists if it exports setInterpreter. Two bytes of primitive metadata
@@ -361,5 +373,16 @@ static sqExport consoleExports[] = {
 };
 extern sqExport vm_exports[];
 static sqExport os_exports[] = { { 0, 0, 0 } };
-static sqExport *exportTable[] = { vm_exports, os_exports, consoleExports, 0 };
+#ifdef DESKTOP
+# define PLUGIN(name) extern sqExport name##_table[];
+# include "plugins.h"
+# undef PLUGIN
+#endif
+static sqExport *exportTable[] = { vm_exports, os_exports, consoleExports,
+#ifdef DESKTOP
+# define PLUGIN(name) name##_table,
+# include "plugins.h"
+# undef PLUGIN
+#endif
+	0 };
 sqExport **pluginExports = exportTable;

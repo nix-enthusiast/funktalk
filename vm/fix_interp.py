@@ -14,7 +14,7 @@ src = open(sys.argv[1]).read()
 
 def replace(what, pattern, new, count):
     global src
-    src, n = re.subn(pattern, new, src)
+    src, n = re.subn(pattern, new, src, flags=re.S)
     if n != count and not (count is None and n):
         sys.exit(f"fix_interp.py: {what}: expected {count or 'some'} matches, found {n}")
 
@@ -100,5 +100,28 @@ runningProcess(void)
 }
 \g<0>""", 1)
 replace("slice flag", r"\n/\*\*\* Function Prototypes \*\*\*/", r"\nstatic int sliceEnded;\g<0>", 1)
+
+# StackInterpreter>>bytecodePrimValue, bytecodePrimValueWithArg
+# Sending value is quick for blocks whose code is inside a method. Make it as quick
+# for full blocks, which are the class right after.
+replace("quick blocks", r"isBlock = ClassBlockClosureCompactIndex == ccIndex;(.*?)primitiveClosureValue\(\);",
+        r"isBlock = ccIndex == ClassBlockClosureCompactIndex || ccIndex == ClassFullBlockClosureCompactIndex;\1"
+        r"if (ccIndex == ClassFullBlockClosureCompactIndex) primitiveFullClosureValue(); else primitiveClosureValue();", 2)
+
+# The interpreter proxy
+# Its table says that these answer a number, but they answer nothing. Most machines
+# do not care, Wasm refuses such a call.
+for f in ("popthenPush", "push", "pushBool", "pushFloat", "pushRemappableOop",
+          "ioFilenamefromStringofLengthresolveAliases"):
+    replace(f, rf"\nextern void {f}\(", f"\nextern sqInt {f}(", 1)
+    replace(f, rf"\nvoid\n({f}\([^)]*\)\n\{{.*?)\n\}}\n", r"\nsqInt\n\1\n\treturn 0;\n}\n", 1)
+
+# Named primitives are called as void(void), but some answer a number nobody reads.
+named = re.findall(r"\nEXPORT\(sqInt\)\n(primitive\w+)\(void\)\n\{", src)
+for f in named:
+    src = src.replace(f"\nEXPORT(sqInt) {f}(void);", f"\nstatic sqInt answering_{f}(void);\nEXPORT(void) {f}(void);")
+    src = src.replace(f"\nEXPORT(sqInt)\n{f}(void)\n{{", f"\nEXPORT(void) {f}(void) {{ answering_{f}(); }}\nstatic sqInt\nanswering_{f}(void)\n{{")
+if len(named) < 20:
+    sys.exit("fix_interp.py: named primitives not found")
 
 sys.stdout.write(src)

@@ -6,3 +6,4 @@
 #define ioCurrentOSThread() ((void *)1)
 #define ioOSThreadsEqual(a, b) ((a) == (b))
 #include "sqImageFileAccess.h"
+#define sqFTruncate(f, size) ftruncate(fileno(f), size)	/* for FilePlugin */

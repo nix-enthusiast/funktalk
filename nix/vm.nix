@@ -21,4 +21,5 @@ runCommand "funktalk-vm"
   ''
     mkdir $out
     bash ${src}/build.sh $out/funktalk.wasm
+    DESKTOP=1 bash ${src}/build.sh $out/desktop.wasm
   ''
