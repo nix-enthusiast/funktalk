@@ -196,6 +196,15 @@ Object extend [
     ]
 ]
 Behavior extend [
+    "The symbol that my objects understand, or nil. asSymbol would make a new one."
+    selectorNamed: aString [
+        | class |
+        class := self.
+        [class isNil] whileFalse: [
+            class methodDict keysDo: [:each | each asString = aString ifTrue: [^ each]].
+            class := class superclass].
+        ^ nil
+    ]
     text [ ^ self name asString ]
     kindText [ ^ self name asString ]
 ]
@@ -569,6 +578,43 @@ Object subclass: Mailbox [
 
 "What travels through a pipeline once a step has failed on it: either the error,
  or the value the handler gave instead. The remaining steps let it pass."
+"class Foo is Open: its objects can get more fields while the program runs."
+Object subclass: Open [
+    | added |
+    fields [ ^ added isNil ifTrue: [OrderedCollection new] ifFalse: [added keys asList] ]
+    addField: name _: value [
+        | setter |
+        (name isKindOf: String) ifFalse: [^ Bug new receiver: self; signal: 'the name of a field is a text, not ' , name repr].
+        (added notNil and: [added includesKey: name]) ifTrue: [^ added at: name put: value].
+        setter := self class selectorNamed: name , '='.
+        setter notNil ifTrue: [^ self perform: setter with: value].
+        (self class selectorNamed: name) notNil ifTrue: [
+            ^ Bug new receiver: self; signal: self kindText , ' has a method ' , name , ' already'].
+        added isNil ifTrue: [added := Dictionary new].
+        ^ added at: name copy put: value
+    ]
+    getField: name [
+        (added notNil and: [added includesKey: name]) ifTrue: [^ added at: name].
+        ((name isKindOf: String) and: [(self class selectorNamed: name , '=') notNil]) ifTrue: [
+            ^ self perform: (self class selectorNamed: name)].
+        ^ KeyError new receiver: self; signal: 'no field ' , name repr
+    ]
+    removeField: name [
+        (added notNil and: [added includesKey: name]) ifFalse: [^ KeyError new receiver: self; signal: 'no field ' , name repr].
+        ^ added removeKey: name
+    ]
+    "foo.color and foo.color = 1, when the class has no such field."
+    doesNotUnderstand: aMessage [
+        | name count |
+        name := aMessage selector asString.
+        count := aMessage arguments size.
+        (count = 0 and: [added notNil and: [added includesKey: name]]) ifTrue: [^ added at: name].
+        (count = 1 and: [(name at: name size) = $=]) ifTrue: [
+            ^ self addField: (name copyFrom: 1 to: name size - 1) _: (aMessage arguments at: 1)].
+        ^ super doesNotUnderstand: aMessage
+    ]
+]
+
 Object subclass: Outcome [
     | value error |
     Outcome class >> value: anObject [ ^ self basicNew setValue: anObject error: nil ]

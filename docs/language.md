@@ -129,7 +129,12 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
   uses that: `init: { self, super, name | ... }`. Without them it works on the class
   too: `Animal.kinds()`.
 - `self.x = ...` in any method creates a field, which is `nil` until that method runs.
-  Others can read and set it as `obj.x`.
+  Others can read and set it as `obj.x`: these are two methods that the class gets by
+  itself. Write your own to replace them, `x: { self | ... }` to read and
+  `x=: { self, value | ... }` to set. Inside the class `self.x` is always the field.
+- `class Foo is Open` lets its objects get more fields while the program runs:
+  `foo.color = "red"`, or `foo.addField(name, value)` when the name is a value too. There
+  are also `getField(name)`, `removeField(name)` and `fields`, the list of added names.
 - `super.speak()` calls the parent's version.
 - Define `text` to choose how `print` shows an object, and operators by name:
   `+: { self, other | ... }`

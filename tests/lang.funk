@@ -424,6 +424,22 @@ class Pet {
   both: { self | [1, 2].for({ i | self.last = i }) }
 }
 class Cat is Pet { rename: { self, name | self.name = name; self.lives = 9; self } }
+class Kettle {
+  init: { self | self.heat = 20; self.secret = 7; self.hidden = 8 }
+  heat: { self | format("%d C", self.heat) }
+  heat=: { self, value | self.heat = value > 100 ? 100 ! value }
+  secret: { self | nil }
+  hidden: { nil }
+  peek: { self | [self.heat, self.secret, self.hidden] }
+}
+class Bag is Open {
+  init: { self, a | self.a = a }
+  sum: { self | self.a + self.side }
+}
+class Noisy is Open {
+  init: { self | self.log = [] }
+  addField: { self, super, name, value | self.log.add(name); super.addField(name, value) }
+}
 class Bare { set: { self, v | self.v = v } }
 
 test_fields: { s |
@@ -435,6 +451,23 @@ test_fields: { s |
   s.check("fields of a parent and a child", [c.name, c.age, c.lives, Pet.init("x").age], ["Tim", 5, 9, nil])
   b = Bare.init(); b.set(1); b.v += 1
   s.check("fields without init", b.v, 2)
+  k = Kettle.init()
+  k.heat = 150
+  s.check("own setter and getters", [k.heat, k.secret, k.hidden, k.peek()], ["100 C", nil, nil, [100, 7, 8]])
+
+  o = Bag.init(1)
+  o.color = "red"
+  o.addField("si" + "de", 2)
+  o.color += "dish"
+  s.check("added fields", [o.color, o.side, o.a, o.fields.sorted], ["reddish", 2, 1, ["color", "side"]])
+  o.addField("a", 5)
+  s.check("addField knows the usual fields", [o.a, o.getField("a"), o.getField("side"), o.fields.size], [5, 5, 2, 2])
+  o.removeField("color")
+  s.check("removed field", [o.fields, { o.getField("color") } ! KeyError { "gone" }], [["side"], "gone"])
+  s.check("added fields belong to one object", Bag.init(2).fields, [])
+  s.check("added fields inside the class", o.sum(), 7)
+  n = Noisy.init(); n.x = 1; n.addField("y", 2)
+  s.check("addField can be replaced", [n.log, n.x, n.y], [["x", "y"], 1, 2])
 }
 
 Main: { args |

@@ -213,6 +213,8 @@ class Parser:
             name = self.take().text
         else:
             name = self.name("a method name" if in_class else "a name")
+            if in_class and self.at("=") and self.peek().text == ":":
+                name += self.take().text        # what  dog.age = 5  calls
         self.expect(":")
         return Node("def", line, name=name, block=self.block(), doc=self.doc(line))
 
@@ -753,11 +755,13 @@ class Lowering:
                                                   Node("send", l, rcvr=None, sel="yourself", args=[])]))], True))
         if self.modules.documented:
             methods.append(self.help_method(d.line, self.class_help(d)))
+        written = {m.sel for m in methods if not m.meta}
         for f in d.own:
-            if (f, False) not in taken:
+            if f not in written:
                 methods.append(self.simple(d.line, f, [], [Node("return", d.line, value=name(d.line, f))]))
-            methods.append(self.simple(d.line, f + "=", ["value"], [
-                Node("return", d.line, value=Node("assign", d.line, name=f, value=name(d.line, "value")))]))
+            if f + "=" not in written:
+                methods.append(self.simple(d.line, f + "=", ["value"], [
+                    Node("return", d.line, value=Node("assign", d.line, name=f, value=name(d.line, "value")))]))
         return Node("class", d.line, sup=d.parent, name=self.global_name(d.name), title=d.name, ivars=d.own, cvars=[], methods=methods)
 
     def method(self, path, d, fields, cls):
@@ -782,6 +786,10 @@ class Lowering:
                 self.fail(d, f"the operator {d.name} takes self and one other value")
             self.has_self = True
             sel = BINARY[d.name][1] or self.fail(d, f"{d.name} cannot be redefined")
+        elif d.name.endswith("="):
+            if len(params) != 1:
+                self.fail(d, f"{d.name} takes self and one other value")
+            self.has_self, sel = True, d.name
         else:
             sel = selector(d.name, len(params))
         return Node("method", d.line, sel=sel, params=params, temps=scope.temps, prim=0,
