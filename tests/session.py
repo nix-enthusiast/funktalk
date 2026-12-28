@@ -58,6 +58,8 @@ for text, want in [
     ("x", "=> 21"),
     ("{ x = x + 1 }.value\nx", "=> 22"),
     ("x += 20", ""),
+    ('printf("%x", [1])', "Bug: %x needs hex, and OrderedCollection has none"),
+    ('printf("%z", 1)', "Bug: %z means nothing here. For a percent sign write %%"),
     ("x -= 20; x", "=> 22"),
     ("parts = [1, 2]; seen = 0; next = { seen += 1; seen }; parts[next()] += next(); [parts, seen]", "=> [[3, 2], 2]"),
     ("nmae", "unknown name 'nmae'"),

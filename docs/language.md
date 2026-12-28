@@ -148,8 +148,26 @@ Lists also have `size contains any all join reversed sorted remove`. Texts have
 `help("")` show everything. `Dictionary.new()` makes a dictionary.
 
 `print(a, b)` prints values and a new line. `printf`, `eprint` and `format` take a
-pattern: `%x` is hexadecimal, `%q` shows quotes, `%%` is a percent sign, any other
-letter inserts the value. `printf` adds no new line.
+pattern. `printf` adds no new line. In a pattern each letter sends a message to its
+value and inserts the answer, so a class decides what it looks like:
+
+| | sends | `42` or `"hi"` |
+|---|---|---|
+| `%s` `%e` | `text`, use `%e` for errors | `42`, `hi` |
+| `%d` | `number` | `42` |
+| `%f` | `float` | `42.000000`, and `%.2f` is `42.00` |
+| `%x` `%b` | `hex` `binary` | `2a`, `101010` |
+| `%q` | `repr` | `"hi"` |
+| `%c` | `class` | `SmallInteger` |
+
+    class Dog {
+      init: { self, age | self.age = age }
+      number: { self | self.age }
+    }
+    printf("%d\n", Dog.init(4))
+
+A width goes before the letter: `%5d` aligns to the right, `%-5d` to the left, `%05d`
+fills up with zeros. `%%` is a percent sign.
 
 ## Processes
 

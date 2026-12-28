@@ -393,8 +393,33 @@ test_updates: { s |
   s.check("update and recursion", product(6), 720)
 }
 
+class Coin {
+  init: { self, n | self.n = n; self.kind = "gold" }
+  text: { self | "a coin" }
+  number: { self | self.n }
+  float: { self | self.n / 100 }
+  hex: { self | "0x" + self.n.hex }
+  binary: { self | self.n.binary }
+}
+class Plain { }
+
+test_format: { s |
+  c = Coin.init(250)
+  s.check("format sends messages", format("%s %d %f %x %b %q %c %e", c, c, c, c, c, c, c, c),
+    "a coin 250 2.500000 0xfa 11111010 a coin Coin a coin")
+  s.check("format numbers", format("%d %d %x %b %b", 42, 1.5, 0 - 255, 5, 0 - 5), "42 1.5 -ff 101 -101")
+  s.check("format takes numbers from texts", format("%d %.1f", "42", "2.25"), "42 2.2")
+  s.check("format width", format("[%5d|%-5d|%05d|%05d|%2d]", 42, 42, 42, 0 - 42, 12345), "[   42|42   |00042|-0042|12345]")
+  s.check("format width of a text", format("[%5s|%-5s|%4s]", "ab", "ab", "çğ"), "[   ab|ab   |  çğ]")
+  s.check("format decimals", format("%.2f %.0f %8.3f|%-8.1f|%08.2f", 3.14159, 2.5, 3.14159, 2.25, 0 - 1.5), "3.14 2    3.142|2.2     |-0001.50")
+  s.check("format big", format("%d %x %.1f", 2 ^ 70, 2 ^ 70, 2 ^ 70), "1180591620717411303424 400000000000000000 1180591620717411303424.0")
+  s.check("format infinity", format("%.2f", 10.0 ^ 400), "Infinity")
+  s.check("format percent", format("100%% of %s%", 1), "100% of 1%")
+}
+
 Main: { args |
   s = Score.init()
+  test_format(s)
   test_updates(s)
   test_values(s)
   test_blocks(s)

@@ -45,7 +45,7 @@ class Tok:
 
 BUILTIN_HELP = {
     "print": "print(value, ...)       prints the values and a new line",
-    "printf": "printf(pattern, ...)    prints text without a new line. %x is hexadecimal, any other letter the value",
+    "printf": "printf(pattern, ...)    prints text without a new line. %s text, %d number, %.2f decimals, %x hex, %b binary, %q quoted, %c class",
     "eprint": "eprint(pattern, ...)    like printf, with a new line, to the error output",
     "format": "format(pattern, ...)    like printf, but answers the text",
     "input": "input(question)         waits for a line from the keyboard",

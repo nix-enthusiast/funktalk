@@ -72,34 +72,71 @@ Object subclass: Builtins [
         ^ out contents
     ]
 
-    "The first value is the pattern. %x is hexadecimal, %q shows quotes, %% is a
-     percent sign, and any other letter inserts the next value as text."
+    "The first value is the pattern. Between % and its letter may stand - to align to
+     the left or 0 to fill up with zeros, a width, and for %f a point and the decimals."
     Builtins class >> format: values [
-        | pattern out index size used char value |
-        pattern := values at: 1.
+        | in out used char left zeros width decimals |
+        in := ReadStream on: (values at: 1).
         out := WriteStream on: (String new: 40).
-        index := 1.
         used := 1.
-        size := pattern size.
-        [index <= size] whileTrue: [
-            char := pattern at: index.
-            (char = $% and: [index < size])
-                ifFalse: [out nextPut: char]
-                ifTrue: [
-                    index := index + 1.
-                    char := pattern at: index.
-                    char = $%
-                        ifTrue: [out nextPut: char]
+        [in atEnd] whileFalse: [
+            char := in next.
+            (char ~= $% or: [in atEnd])
+                ifTrue: [out nextPut: char]
+                ifFalse: [
+                    (in peekFor: $%)
+                        ifTrue: [out nextPut: $%]
                         ifFalse: [
+                            left := in peekFor: $-.
+                            zeros := in peekFor: $0.
+                            width := self numberFrom: in.
+                            decimals := (in peekFor: $.) ifTrue: [(self numberFrom: in) ifNil: [0]] ifFalse: [nil].
+                            char := in atEnd ifTrue: [$ ] ifFalse: [in next].
                             used := used + 1.
-                            used > values size ifTrue: [^ Bug signal: 'not enough values for the text "' , pattern , '"'].
-                            value := values at: used.
-                            out nextPutAll: (char = $x
-                                ifTrue: [value hex]
-                                ifFalse: [char = $q ifTrue: [value repr] ifFalse: [value text]])]].
-            index := index + 1].
-        used < values size ifTrue: [^ Bug signal: 'too many values for the text "' , pattern , '"'].
+                            used > values size ifTrue: [
+                                self messageFor: char.
+                                ^ Bug signal: 'not enough values for the text ' , (values at: 1) repr].
+                            self write: (self show: (values at: used) as: char decimals: decimals)
+                                on: out width: width left: left zeros: (zeros and: ['dxbf' includes: char])]]].
+        used < values size ifTrue: [^ Bug signal: 'too many values for the text ' , (values at: 1) repr].
         ^ out contents
+    ]
+    Builtins class >> numberFrom: in [
+        | number |
+        number := nil.
+        [in atEnd not and: [in peek isDigit]] whileTrue: [
+            number := (number ifNil: [0]) * 10 + in next digitValue].
+        ^ number
+    ]
+    "Each letter is a message, so a class decides itself what it looks like."
+    Builtins class >> messageFor: char [
+        | index |
+        index := 'sdfxbqce' indexOf: char startingAt: 1.
+        index = 0 ifTrue: [
+            ^ Bug signal: '%' , (String with: char) , ' means nothing here. For a percent sign write %%'].
+        ^ #(#text #number #float #hex #binary #repr #class #text) at: index
+    ]
+    Builtins class >> show: value as: char decimals: decimals [
+        | message shown |
+        message := self messageFor: char.
+        (decimals notNil and: [char ~= $f]) ifTrue: [^ Bug signal: 'only %f takes decimals'].
+        (value respondsTo: message) ifFalse: [
+            ^ Bug new receiver: value; signal:
+                '%' , (String with: char) , ' needs ' , message asString , ', and ' , value kindText , ' has none'].
+        shown := value perform: message.
+        char = $f ifFalse: [^ shown text].
+        (shown isKindOf: Number) ifFalse: [
+            ^ Bug new receiver: value; signal: '%f needs a number, not ' , shown repr].
+        ^ shown asFloat withDecimals: (decimals ifNil: [6])
+    ]
+    Builtins class >> write: text on: out width: width left: left zeros: zeros [
+        | fill |
+        fill := width ifNil: [0] ifNotNil: [width - text letters].
+        left ifTrue: [out nextPutAll: text. fill timesRepeat: [out nextPut: $ ]. ^ self].
+        zeros ifFalse: [fill timesRepeat: [out nextPut: $ ]. out nextPutAll: text. ^ self].
+        (text size > 0 and: [(text at: 1) = $-])
+            ifTrue: [out nextPut: $-. fill timesRepeat: [out nextPut: $0]. out nextPutAll: (text copyFrom: 2 to: text size)]
+            ifFalse: [fill timesRepeat: [out nextPut: $0]. out nextPutAll: text]
     ]
 ]
 
@@ -205,6 +242,12 @@ Integer extend [
         text := self printStringBase: 16.       "such as 16rFF"
         ^ (text copyFrom: 4 to: text size) lower
     ]
+    binary [
+        | text |
+        self < 0 ifTrue: [^ '-' , self negated binary].
+        text := self printStringBase: 2.        "such as 2r101"
+        ^ text copyFrom: 3 to: text size
+    ]
     bits: name [ ^ self ]
 
     "Arithmetic shifts: << n multiplies by 2^n, >> n divides and rounds down, so
@@ -235,7 +278,29 @@ Object extend [
 Object extend [ bits: name [ ^ self notLogical: name ] ]
 
 Number extend [
+    number [ ^ self ]
+    float [ ^ self asFloat ]
     times: aBlock [ 1 to: self do: [:i | aBlock numArgs = 0 ifTrue: [aBlock value] ifFalse: [aBlock value: i]]. ^ nil ]
+]
+Float extend [
+    "Exact, so 1.45 becomes 1.4: it is a little less than its name says. A value in the
+     middle goes to the even neighbor, as in C."
+    withDecimals: count [
+        | whole scale digits rest |
+        (self - self) = 0.0 ifFalse: [^ self text].             "inf and nan"
+        self < 0.0 ifTrue: [^ '-' , (self negated withDecimals: count)].
+        whole := self.
+        scale := 1.
+        [whole = whole truncated asFloat] whileFalse: [whole := whole * 2.0. scale := scale * 2].
+        digits := whole truncated * (10 raisedToInteger: count).
+        rest := digits \\ scale * 2.
+        digits := digits // scale.
+        (rest > scale or: [rest = scale and: [digits \\ 2 = 1]]) ifTrue: [digits := digits + 1].
+        digits := digits printString.
+        count = 0 ifTrue: [^ digits].
+        [digits size <= count] whileTrue: [digits := '0' , digits].
+        ^ (digits copyFrom: 1 to: digits size - count) , '.' , (digits copyFrom: digits size - count + 1 to: digits size)
+    ]
 ]
 
 Block extend [
@@ -394,6 +459,14 @@ String extend [
     ]
     split: separators [ ^ (self findTokens: separators) asList ]
     comparableWith: aString [ ^ self ]
+    float [ ^ self number float ]
+    "Bytes 128 to 191 continue a letter of UTF-8."
+    letters [
+        | count |
+        count := 0.
+        1 to: self size do: [:i | ((self at: i) asInteger between: 128 and: 191) ifFalse: [count := count + 1]].
+        ^ count
+    ]
     < other [ ^ (self order: other) = 1 ]
     > other [ ^ (self order: other) = 3 ]
     <= other [ ^ (self order: other) <= 2 ]

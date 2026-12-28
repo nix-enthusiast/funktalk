@@ -65,3 +65,35 @@ Semaphore extend [
 SequenceableCollection extend [
     truncateTo: count [ ^ count >= self size ifTrue: [self] ifFalse: [self copyFrom: 1 to: count] ]
 ]
+
+"The image we start from has these only for numbers of up to 31 bits."
+Integer extend [
+    "Rounded once: 55 bits that hold all that matters, then a power of two, which is exact."
+    asFloat [
+        | scale high value |
+        self < 0 ifTrue: [^ 0.0 - self negated asFloat].
+        self < 1073741824 ifTrue: [^ self asSmallFloat].
+        scale := 1.
+        [self // scale >= 36028797018963968] whileTrue: [scale := scale * 2].
+        high := self // scale.
+        (high * scale = self) ifFalse: [high := high bitOr: 1].
+        value := (high // 268435456) asSmallFloat * 268435456.0 + (high \\ 268435456) asSmallFloat.
+        [scale > 1] whileTrue: [value := value * 2.0. scale := scale // 2].
+        ^ value
+    ]
+    asSmallFloat [ ^ self asFloat ]
+]
+SmallInteger extend [
+    asFloat [ <primitive: 40> ]
+    asSmallFloat [ <primitive: 40> ]
+]
+Float extend [
+    truncated [
+        | high |
+        <primitive: 51>
+        self - self = 0.0 ifFalse: [^ self error: 'not a whole number: ' , self printString].
+        self < 0.0 ifTrue: [^ self negated truncated negated].
+        high := (self / 268435456.0) truncated.
+        ^ high * 268435456 + (self - (high asFloat * 268435456.0)) truncated
+    ]
+]
