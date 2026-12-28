@@ -28,6 +28,10 @@ method, even from a block inside it.
 Assigning to a new name creates a variable in the current block. Blocks attached
 to `?`, and the test of a `while`, share the names around them.
 
+`x += 1` is short for `x = x + 1`. It also works on fields, `self.size += 1`, and on
+items, `counts[next()] += 1`, where `next()` runs once. So do `-=` `*=` `/=` `//=` `%=`
+`^=` `<<=` and `>>=`. Your own operators work with them too.
+
 ## Choices and errors: `?` and `!`
 
 `?` means "if that went well" and `!` means "if it did not". After a condition
@@ -135,7 +139,7 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
     list.add(5); list[1] = 4
     list.for({ x | print(x) })
     list.filter({ x | x > 1 }).map({ x | x * x }).reduce(0, { a, b | a + b })
-    { n > 0 }.while({ n = n - 1 })
+    { n > 0 }.while({ n -= 1 })
     1.to(10).for({ i | print(i) })
     3.times({ print("hi") })
 

@@ -7,7 +7,7 @@
 Blocks are { params | statements } and evaluate to their last expression.
 `return` leaves the enclosing method or function. See docs/language.md.
 """
-import difflib, re
+import copy, difflib, re
 from stkc import CompileError, Node, has_real_block
 import modules
 
@@ -17,7 +17,7 @@ TOKEN = re.compile(r'''
   | (?P<int>0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*)
   | (?P<string>"(?:[^"\\\n]|\\.)*")
   | (?P<ident>[A-Za-z_]\w*)
-  | (?P<op><<|>>|<-|->|<=|>=|==|!=|//|[-+*/%^<>=?!&|.,:;(){}\[\]])
+  | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|<-|->|<=|>=|==|!=|//|[-+*/%^<>=?!&|.,:;(){}\[\]])
 ''', re.X)
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", '"': '"', "\\": "\\", "e": "\x1b"}
 WORDS = {"and", "or", "xor", "not", "is", "return", "class", "true", "false", "nil", "self", "super"}
@@ -30,6 +30,7 @@ BINARY = {"or": (30, None), "xor": (35, "xor:"), "and": (40, None),
           "+": (60, "+"), "-": (60, "-"),
           "*": (70, "*"), "/": (70, "/"), "//": (70, "//"), "%": (70, "\\\\"),
           "^": (90, "raisedTo:")}
+UPDATES = {op + "=": op for op in ("+", "-", "*", "/", "//", "%", "^", "<<", ">>")}
 NOT, NEGATE, CHOICE = 45, 80, 20
 CONTINUES = {".", "?", "!", "and", "or", "xor"}     # may start a continuation line
 # How many arguments they take. None is any number, given to them as a list.
@@ -264,6 +265,11 @@ class Parser:
             if e.kind not in ("name", "get", "index"):
                 self.fail("cannot assign to this. Use == to compare", line)
             return Node("assign", line, target=e, value=self.expr())
+        if self.at(*UPDATES) and not self.ended():
+            op = self.take().text
+            if e.kind not in ("name", "get", "index"):
+                self.fail(f"cannot assign to this, {op} needs a variable, a field or an index", line)
+            return Node("update", line, target=e, op=UPDATES[op], value=self.expr())
         if self.at("->") and not self.ended():
             self.take()
             return Node("send_to", line, value=e, target=self.expr())
@@ -460,6 +466,7 @@ def lit(line, value):
 
 class Lowering:
     replacing = False           # may definitions replace earlier ones?
+    updates = 0                 # += inside the target of another one
 
     def __init__(self, img, program, library, registry=None, module=None):
         """program: [(path, definitions)] for every .funk file
@@ -1012,6 +1019,37 @@ class Lowering:
             return Node("assign", l, name=self.field(t.name, scope, n), value=self.expr(n.value, scope))
         return send(l, self.expr(t.rcvr, scope), t.name + "=", self.expr(n.value, scope))
 
+    def x_update(self, n, scope):
+        """a[i] += v is a[i] = a[i] + v, but a and i are only computed once."""
+        t, l = n.target, n.line
+        parts = {"name": [], "get": ["rcvr"], "index": ["rcvr", "index"]}[t.kind]
+        parts = [p for p in parts if not self.steady(getattr(t, p))]
+        first, again = copy.copy(t), copy.copy(t)
+        root = scope
+        while root.shared:
+            root = root.parent
+        # A session has no temporaries, only variables, so there a block holds them.
+        block = Scope(scope) if parts and isinstance(root, SessionScope) else None
+        inner = block or scope
+        self.updates += 1
+        for p in parts:
+            x = f"{p}{self.updates}'"
+            if not inner.find(x):
+                inner.declare(x)
+            setattr(first, p, Node("lowered", l, node=Node("assign", l, name=x, value=self.expr(getattr(t, p), inner))))
+            setattr(again, p, Node("lowered", l, node=name(l, x)))
+        self.updates -= 1
+        value = Node("binary", l, op=n.op, left=again, right=n.value)
+        e = self.x_assign(Node("assign", l, target=first, value=value), inner)
+        return send(l, Node("block", l, params=[], temps=block.temps, stmts=[e]), "value") if block else e
+
+    def x_lowered(self, n, scope):
+        return n.node
+
+    def steady(self, n):
+        """Can be computed twice: it does nothing and stays the same."""
+        return n.kind in ("name", "lit", "self", "super") or n.kind == "get" and n.rcvr.kind == "self" and n.name in self.fields
+
     def field(self, f, scope, n):
         # stkc finds locals before fields, so a local of the same name hides one.
         return "self." + f
@@ -1130,7 +1168,7 @@ class Session(Lowering):
             stmts = [*stmts, Node("apply", line, func=Node("name", line, name="Main"), args=args)]
         self.path, self.fields, self.cls, self.has_self, self.listed = path, [], None, False, []
         code = self.body(stmts, self.variables)
-        quiet = not stmts or main or stmts[-1].kind in ("assign", "spawn", "send_to") or self.calls_save(stmts[-1])
+        quiet = not stmts or main or stmts[-1].kind in ("assign", "update", "spawn", "send_to") or self.calls_save(stmts[-1])
         if stmts and stmts[-1].kind != "return":
             code[-1:] = [code[-1], Node("return", line, value=lit(line, None))] if quiet \
                 else [Node("return", line, value=code[-1])]

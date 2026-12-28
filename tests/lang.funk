@@ -3,8 +3,8 @@
 class Score {
   init: { self | self.good = 0; self.bad = 0 }
   check: { self, name, actual, expected |
-    actual == expected ? { self.good = self.good + 1 } ! {
-      self.bad = self.bad + 1
+    actual == expected ? { self.good += 1 } ! {
+      self.bad += 1
       printf("FAIL %s: got %q, wanted %q\n", name, actual, expected)
     }
   }
@@ -349,8 +349,53 @@ test_world: { s |
   s.check("big file", read("t.txt").size, 1024)
 }
 
+class Tally {
+  init: { self | self.n = 10; self.items = [1, 2, 3]; self.inner = self }
+  add: { self, by | self.n += by; self }
+  bump: { self | self.items[1] *= 5; self.inner.n -= 1; self.items }
+}
+class Money { init: { self, n | self.n = n } +: { self, o | Money.init(self.n + o) } }
+
+test_updates: { s |
+  x = 7
+  x += 3; x -= 1; x *= 4; x //= 5; x %= 5; x ^= 5; x <<= 3; x >>= 1
+  s.check("update", x, 128)
+  x /= 4
+  s.check("update divides", x, 32)
+  x -= 2 + 3 * 4
+  s.check("update takes the whole right side", x, 18)
+  s.check("update has a value", [(x += 1), x], [19, 19])
+  down = { n | n -= 1; n }
+  s.check("update of a parameter", down(5), 4)
+  t = "a"; t += "b"
+  s.check("update of a text", t, "ab")
+  m = Money.init(1); m += 5
+  s.check("update with an own operator", m.n, 6)
+  o = Tally.init()
+  s.check("update of a field", o.add(5).n, 15)
+  o.n += 1
+  s.check("update of the field of another", o.n, 16)
+  s.check("update of an item of a field", [o.bump(), o.n], [[5, 2, 3], 15])
+  calls = []
+  once = { v | calls.add(v); v }
+  a = [10, 20, 30]
+  once(a)[once(1)] += once(5)
+  s.check("update computes each part once", [calls, a], [[a, 1, 5], [15, 20, 30]])
+  a[a[1] - 13] += 1
+  s.check("update inside an index", a, [15, 21, 30])
+  a[(a[once(1)] -= 13)] += (a[once(3)] += 1)
+  s.check("update inside an update", a, [2, 52, 31])
+  o.add(0).items[once(1)] += 100
+  s.check("update of a long target", o.items, [105, 2, 3])
+  3.times({ i | a[i - i + 1] += 1 })
+  s.check("update in a loop", a, [5, 52, 31])
+  product = { n | n < 2 ? 1 ! { b = [n]; b[once(1)] *= product(n - 1); b[1] } }
+  s.check("update and recursion", product(6), 720)
+}
+
 Main: { args |
   s = Score.init()
+  test_updates(s)
   test_values(s)
   test_blocks(s)
   test_objects(s)
