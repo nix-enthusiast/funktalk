@@ -1,7 +1,7 @@
 # Third-party software
 
 FunkTalk is under the BSD 3-Clause License, see `LICENSE`. It builds on two other
-projects. The VM (`funktalk.wasm`) and every image, including the ones that
+projects. The VMs (`funktalk.wasm` and `desktop.wasm`) and every image, including the ones that
 `disco build` makes, contain parts of them, so these notices belong with any copy
 you pass on.
 
@@ -9,6 +9,8 @@ you pass on.
 
 <https://github.com/OpenSmalltalk/opensmalltalk-vm>. The virtual machine. The files in
 `vmmaker/`, `vm/upstream.patch` and `vm/fix_interp.py` quote and change its source.
+`nix run .#ide` downloads Cuis Smalltalk, which is under the MIT license too and not
+part of this repository.
 
 ```
 License (MIT):

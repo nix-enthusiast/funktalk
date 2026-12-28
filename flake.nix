@@ -48,7 +48,20 @@
           };
         };
 
-      # vm/prebuilt/funktalk.wasm from source, with clang and wasi-libc.
+      # A Smalltalk with windows on our VM, in the browser.
+      makeIde =
+        pkgs:
+        pkgs.callPackage ./nix/ide.nix {
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [
+              ./ide
+              ./vm/prebuilt/desktop.wasm
+            ];
+          };
+        };
+
+      # vm/prebuilt from source, with clang and wasi-libc.
       wasmCC = pkgs: pkgs.pkgsCross.wasi32.stdenv.cc;
       makeVM =
         pkgs:
@@ -161,6 +174,7 @@
       packages = forAll (pkgs: rec {
         default = funktalk;
         funktalk = makeFunktalk pkgs;
+        ide = makeIde pkgs;
         vm = makeVM pkgs;
       });
 
@@ -169,6 +183,11 @@
         funk = app pkgs "funk" "The FunkTalk interpreter";
         disco = app pkgs "disco" "The package manager and build tool of FunkTalk";
         website = app pkgs "funktalk-website" "A FunkTalk console in the browser";
+        ide = {
+          type = "app";
+          program = lib.getExe (makeIde pkgs);
+          meta.description = "A Smalltalk with windows on FunkTalk's VM, in the browser";
+        };
       });
 
       checks = forAll (pkgs: {

@@ -13,6 +13,7 @@ the [README](../README.md) and the [language](language.md).
     vm/         the WebAssembly platform layer
       prebuilt/ the VM and the tiny image that everybody uses
     vmmaker/    changing the VM's own source, see its README
+    ide/        runs Smalltalk images that have windows, on the same VM
     website/    the console page, its server, and the version for GitHub Pages
     nix/  docs/  examples/  tests/
 
@@ -43,7 +44,8 @@ call. `website/page.js` does the same in the browser.
 new classes and methods straight into the image file. `tools/funktalk.py` is its
 front end for `.funk`. For `.st` it reads GNU Smalltalk's bracket syntax.
 
-It writes the Sista V1 bytecodes. The methods that come with `tiny.image` still use
+It writes the Sista V1 bytecodes, with the code of each block in a `CompiledBlock`, as
+in Squeak 6. The methods that come with `tiny.image` still use
 the older V3 set, and so does code in images saved by older versions. That is fine:
 the sign of a method's header says which set it uses, and the VM knows both.
 A method can have 4000 names and constants and about 32 KB of code.
@@ -63,6 +65,23 @@ heap and a missing heartbeat thread need from the VM. For another size, in
 
     HEAP=327680 PAGES=9 vm/build.sh small.wasm
     HEAP=327680 FUNK_VM=$PWD/small.wasm funk program.funk
+
+### Images with windows
+
+`vm/prebuilt/desktop.wasm` is the same VM with a screen, a mouse, a keyboard and memory
+that grows (`DESKTOP=1 vm/build.sh`, see `vm/desktop.c`). It loads 32-bit Spur images,
+such as those of Cuis and Squeak 5 or 6:
+
+    nix run .#ide                       # Cuis, copied to ~/.funktalk/ide
+    nix run .#ide -- Squeak.image       # another one, which stays where it is
+
+The VM runs in the browser, and `ide/ide.py` only gives it the files next to the image.
+Saving in the image saves there. The drawing comes from VMMaker's own plugins. Wasm is
+strict about the types of functions, so `vm/plugins.py` and `vm/fix_interp.py` correct
+some that other machines let pass. Without a browser the screen is a file, which is how
+the tests look at it.
+
+### Files
 
 A program can use the files in the folder you run it from, and nothing else.
 

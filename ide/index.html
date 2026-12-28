@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Smalltalk</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1c1c; color: #ddd; font: 15px system-ui, sans-serif; }
+  canvas { display: block; outline: none; }
+  #note { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; text-align: center; padding: 2rem; white-space: pre-line; }
+  #note[hidden] { display: none; }
+  button { font: inherit; padding: .5rem 1rem; }
+</style>
+<canvas id="screen" tabindex="0" aria-label="The screen of the Smalltalk image"></canvas>
+<div id="note" role="status">Starting…</div>
+<script src="page.js"></script>
+</html>

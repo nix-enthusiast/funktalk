@@ -63,6 +63,7 @@ tea is ready
 ```sh
 nix run github:nix-enthusiast/funktalk                  # a prompt
 nix run github:nix-enthusiast/funktalk#website          # your own copy of the website
+nix run github:nix-enthusiast/funktalk#ide              # a Smalltalk with windows, on our VM
 nix profile add github:nix-enthusiast/funktalk          # install funk and disco
 ```
 

@@ -18,4 +18,5 @@ t modules "$root/tests/modules.sh"
 t sessions python3 "$root/tests/session.py"
 t funk "$root/tests/funk.sh"
 t disco "$root/tests/disco.sh"
+t ide python3 "$root/tests/ide.py"
 exit $bad
