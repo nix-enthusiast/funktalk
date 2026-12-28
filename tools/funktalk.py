@@ -665,7 +665,7 @@ class Lowering:
         raise CompileError(f"{self.path}:{n.line}: {msg}")
 
     def fields_of(self, d, seen=()):
-        """All fields of a class. Each is created by `self.x = ...` in init."""
+        """All fields of a class. Each is created by `self.x = ...` in one of its methods."""
         me = self.global_name(d.name)
         if me in seen:
             raise CompileError(f"{d.path}:{d.line}: {d.name} inherits from itself")
@@ -690,8 +690,7 @@ class Lowering:
                 for v in list(n.__dict__.values()):
                     walk(v)
         for m in d.methods:
-            if m.name == "init":
-                walk(m.block)
+            walk(m.block)
         d.own = own
         return inherited + own
 
@@ -1015,7 +1014,7 @@ class Lowering:
         if t.rcvr.kind == "self":
             self.x_self(t.rcvr, scope)
             if t.name not in self.fields:
-                self.fail(n, f"{self.cls.name} has no field '{t.name}'. Set it in init first")
+                self.fail(n, f"{self.cls.name} has no field '{t.name}'. Give it a value first, with self.{t.name} = ...")
             return Node("assign", l, name=self.field(t.name, scope, n), value=self.expr(n.value, scope))
         return send(l, self.expr(t.rcvr, scope), t.name + "=", self.expr(n.value, scope))
 

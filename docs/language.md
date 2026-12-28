@@ -128,7 +128,8 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
 - A method lists `self` before its other parameters if it uses it, and `super` if it
   uses that: `init: { self, super, name | ... }`. Without them it works on the class
   too: `Animal.kinds()`.
-- `self.x = ...` in `init` creates a field. Others can read and set it as `obj.x`.
+- `self.x = ...` in any method creates a field, which is `nil` until that method runs.
+  Others can read and set it as `obj.x`.
 - `super.speak()` calls the parent's version.
 - Define `text` to choose how `print` shows an object, and operators by name:
   `+: { self, other | ... }`

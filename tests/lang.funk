@@ -417,8 +417,29 @@ test_format: { s |
   s.check("format percent", format("100%% of %s%", 1), "100% of 1%")
 }
 
+class Pet {
+  init: { self, name | self.name = name }
+  add_age: { self, age | self.age = age; self }
+  birthday: { self | self.age += 1 }
+  both: { self | [1, 2].for({ i | self.last = i }) }
+}
+class Cat is Pet { rename: { self, name | self.name = name; self.lives = 9; self } }
+class Bare { set: { self, v | self.v = v } }
+
+test_fields: { s |
+  p = Pet.init("Rex")
+  s.check("field before its method ran", [p.name, p.age, p.last], ["Rex", nil, nil])
+  p.add_age(3); p.birthday(); p.both()
+  s.check("fields from other methods", [p.name, p.age, p.last], ["Rex", 4, 2])
+  c = Cat.init("Tom").rename("Tim").add_age(5)
+  s.check("fields of a parent and a child", [c.name, c.age, c.lives, Pet.init("x").age], ["Tim", 5, 9, nil])
+  b = Bare.init(); b.set(1); b.v += 1
+  s.check("fields without init", b.v, 2)
+}
+
 Main: { args |
   s = Score.init()
+  test_fields(s)
   test_format(s)
   test_updates(s)
   test_values(s)
