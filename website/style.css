@@ -50,7 +50,8 @@ button:hover { color: var(--text); border-color: #6a6a6a; }
 #examples h2 { font-size: 14px; line-height: 1.4; margin: 8px 0 4px; }
 #examples button { text-align: left; }
 
-#guide-button { margin-top: 20px; }
+#guide-button, #squeak { margin-top: 20px; }
+#squeak { float: right; }
 #guide-button::before { content: "+ "; }
 #guide-button[aria-expanded=true]::before { content: "− "; }
 #guide { max-width: 680px; margin-top: 20px; }

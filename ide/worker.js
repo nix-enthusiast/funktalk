@@ -1,19 +1,14 @@
 // Runs the VM with a screen, see vm/desktop.c. This is the part of WASI that it uses:
-// a clock, sleeping, and files. Files are the ones in the folder that ide.py serves,
-// except those under funktalk/, which are the screen, the events and the clipboard.
+// a clock, sleeping, and files. Those under funktalk/ are the screen, the events and
+// the clipboard. The others are on a disk, of which there are two kinds: the folder that
+// ide.py serves, or for the website, one that the page keeps in the browser.
 const EVENTS = 256, HEAD = 4;
 const OK = 0, BADF = 8, EXIST = 20, INVAL = 28, IO = 29, ISDIR = 31, NOENT = 44, NOTEMPTY = 55;
 const FLUSH_MS = 500;
 class Exit { constructor(code) { this.code = code; } }
 
-onmessage = async ({ data: shared }) => {
-  const control = new Int32Array(shared, 0, HEAD + EVENTS * 8), clip = new Uint8Array(shared, control.byteLength);
-  let seen = 0, clipSeen = 0, memory, next = 4;
-  const view = () => new DataView(memory.buffer), mem = () => new Uint8Array(memory.buffer);
-  const text = (at, n) => new TextDecoder().decode(mem().slice(at, at + n));
-  const encode = s => new TextEncoder().encode(s);
-
-  // ---- the folder, by way of the server. This thread may block, so it simply waits.
+/** By way of ide.py. This thread may block, so it simply waits. */
+function served() {
   const ask = (method, path, body, type = "") => {
     const r = new XMLHttpRequest();
     r.open(method, path, false);
@@ -22,13 +17,56 @@ onmessage = async ({ data: shared }) => {
     r.send(body);
     return r;
   };
-  const url = name => "files/" + name.split("/").map(encodeURIComponent).join("/");
-  const list = name => { const r = ask("GET", "list/" + url(name).slice(6)); return r.status === 200 ? JSON.parse(r.responseText) : null; };
+  const url = name => name.split("/").map(encodeURIComponent).join("/");
+  const json = path => { const r = ask("GET", path); return r.status === 200 ? JSON.parse(r.responseText) : null; };
+  const done = r => r.status === 204;
+  return {
+    stat: name => json("stat/" + url(name)),
+    list: name => json("list/" + url(name)),
+    read(name) { const r = ask("GET", "files/" + url(name), null, "arraybuffer"); return r.status === 200 ? new Uint8Array(r.response) : null; },
+    write: (name, bytes) => done(ask("PUT", "files/" + url(name), bytes)),
+    folder: name => done(ask("POST", "folder/" + url(name))),
+    remove: name => done(ask("DELETE", "files/" + url(name))),
+    rename: (from, to) => done(ask("POST", "rename/" + url(from), new TextEncoder().encode(to))),
+  };
+}
+
+/** All in memory here, and the page writes every change to the browser's database.
+ *  files: name -> { bytes, time }, without bytes for a folder. */
+function kept(files) {
+  const about = (name, f) => ({ name: name.split("/").pop(), dir: !f.bytes, size: f.bytes?.length ?? 0, time: f.time });
+  const inside = name => [...files.keys()].filter(n => n.startsWith(name && name + "/"));
+  const put = (name, file) => { files.set(name, file); postMessage({ keep: name, file }); return true; };
+  const drop = name => { files.delete(name); postMessage({ drop: name }); return true; };
+  return {
+    stat: name => files.has(name) ? about(name, files.get(name)) : null,
+    list: name => inside(name).filter(n => !n.slice(name && name.length + 1).includes("/")).map(n => about(n, files.get(n))),
+    read: name => files.get(name)?.bytes?.slice() ?? null,
+    write: (name, bytes) => put(name, { bytes, time: Date.now() }),
+    folder: name => !files.has(name) && put(name, { time: Date.now() }),
+    remove: name => files.has(name) && !inside(name).length && drop(name),
+    rename(from, to) {
+      if (!files.has(from)) return false;
+      if (from === to) return true;
+      for (const n of [from, ...inside(from)]) { put(to + n.slice(from.length), files.get(n)); drop(n); }
+      return true;
+    },
+  };
+}
+
+onmessage = async ({ data: { shared, image, files: own } }) => {
+  const disk = own ? kept(own) : served();
+  const control = new Int32Array(shared, 0, HEAD + EVENTS * 8), clip = new Uint8Array(shared, control.byteLength);
+  let seen = 0, clipSeen = 0, memory, next = 4;
+  const view = () => new DataView(memory.buffer), mem = () => new Uint8Array(memory.buffer);
+  const text = (at, n) => new TextDecoder().decode(mem().slice(at, at + n));
+  const encode = s => new TextEncoder().encode(s);
+
+  // ---- files that are open, in memory until they are stored
   const statOf = name => {
     if (!name) return { dir: true, size: 0, time: 0 };
-    if (files.has(name)) { const f = files.get(name); return { dir: false, size: f.size, time: f.time }; }
-    const r = ask("GET", "stat/" + url(name).slice(6));
-    return r.status === 200 ? JSON.parse(r.responseText) : null;
+    const f = files.get(name);
+    return f ? { dir: false, size: f.size, time: f.time } : disk.stat(name);
   };
   const files = new Map();                    // name -> { bytes, size, dirty }, while open
   const open = new Map();                     // fd -> { file, name, at } or { dir }
@@ -36,7 +74,7 @@ onmessage = async ({ data: shared }) => {
   const store = (name, f) => {
     if (!f.dirty) return true;
     let ok = false;
-    try { ok = ask("PUT", url(name), f.bytes.slice(0, f.size)).status === 204; } catch {}
+    try { ok = disk.write(name, f.bytes.slice(0, f.size)); } catch {}
     if (ok) f.dirty = false;
     const now = ok ? "" : `${name} could not be saved. Is ide.py still running?`;
     if (now !== problem) postMessage({ problem: problem = now });
@@ -138,17 +176,15 @@ onmessage = async ({ data: shared }) => {
     },
   });
   const now = clock => clock === 0 ? performance.timeOrigin + performance.now() : performance.now();
-  let printed = "", shown = 0;
+  let printed = "";
   const root = { dir: "" };
 
-  const info = JSON.parse(ask("GET", "info.json").responseText);
-  const args = strings(["smalltalk", "/image/" + info.image].map(s => encode(s + "\0"))), env = strings([encode(`UTC_OFFSET=${-new Date().getTimezoneOffset() * 60}\0`)]);
+  const args = strings(["smalltalk", "/image/" + image].map(s => encode(s + "\0"))), env = strings([encode(`UTC_OFFSET=${-new Date().getTimezoneOffset() * 60}\0`)]);
   const wasi = {
     args_sizes_get: args.sizes, args_get: args.get, environ_sizes_get: env.sizes, environ_get: env.get,
     clock_time_get(clock, _, out) { view().setBigUint64(out, BigInt(Math.round(now(clock) * 1000)) * 1000n, true); return OK; },
     poll_oneoff(subs, events, count, out) {   // the VM only ever sleeps
       storeOld();
-      if (memory.buffer.byteLength !== shown) postMessage({ memory: shown = memory.buffer.byteLength });
       const clock = view().getUint32(subs + 16, true), absolute = view().getUint16(subs + 40, true) & 1;
       let ms = Number(view().getBigUint64(subs + 24, true)) / 1e6;
       if (absolute) ms -= now(clock);
@@ -213,9 +249,9 @@ onmessage = async ({ data: shared }) => {
           let file = files.get(name);
           if (!file) {
             if (s && !(create & 8)) {
-              const r = ask("GET", url(name), null, "arraybuffer");
-              if (r.status !== 200) return IO;
-              file = { bytes: new Uint8Array(r.response), size: r.response.byteLength, time: s.time, users: 0 };
+              const bytes = disk.read(name);
+              if (!bytes) return IO;
+              file = { bytes, size: bytes.length, time: s.time, users: 0 };
             } else file = { bytes: new Uint8Array(0), size: 0, time: Date.now(), users: 0 };
             files.set(name, file);
             if (!s) { changed(file); if (!store(name, file)) { files.delete(name); return IO; } }
@@ -290,7 +326,7 @@ onmessage = async ({ data: shared }) => {
     fd_readdir(fd, buffer, size, cookie, out) {
       const f = fd === 3 ? root : open.get(fd);
       if (f?.dir === undefined) return BADF;
-      if (!cookie || !f.names) f.names = [{ name: ".", dir: true }, { name: "..", dir: true }, ...list(f.dir) ?? [], ...f.dir || fd !== 3 ? [] : [{ name: "image", dir: true }]];
+      if (!cookie || !f.names) f.names = [{ name: ".", dir: true }, { name: "..", dir: true }, ...disk.list(f.dir) ?? [], ...f.dir || fd !== 3 ? [] : [{ name: "image", dir: true }]];
       let used = 0;
       for (let i = Number(cookie); i < f.names.length && used < size; i++) {
         const name = encode(f.names[i].name), entry = new Uint8Array(24 + name.length), v = new DataView(entry.buffer);
@@ -305,17 +341,17 @@ onmessage = async ({ data: shared }) => {
       view().setUint32(out, used, true);
       return OK;
     },
-    path_create_directory(dir, at, n) { return ask("POST", "folder/" + url(nameAt(dir, at, n)).slice(6)).status === 204 ? OK : EXIST; },
-    path_remove_directory(dir, at, n) { return ask("DELETE", url(nameAt(dir, at, n))).status === 204 ? OK : NOTEMPTY; },
+    path_create_directory(dir, at, n) { return disk.folder(nameAt(dir, at, n)) ? OK : EXIST; },
+    path_remove_directory(dir, at, n) { return disk.remove(nameAt(dir, at, n)) ? OK : NOTEMPTY; },
     path_unlink_file(dir, at, n) {
       const name = nameAt(dir, at, n);
       files.delete(name);
-      return ask("DELETE", url(name)).status === 204 ? OK : NOENT;
+      return disk.remove(name) ? OK : NOENT;
     },
     path_rename(dir, at, n, dir2, at2, n2) {
       const from = nameAt(dir, at, n), to = nameAt(dir2, at2, n2), f = files.get(from);
       if (f && !store(from, f)) return IO;
-      if (ask("POST", "rename/" + url(from).slice(6), encode(to)).status !== 204) return NOENT;
+      if (!disk.rename(from, to)) return NOENT;
       files.delete(to);
       if (f) { files.delete(from); files.set(to, f); for (const o of open.values()) if (o.file === f) o.name = to; }
       return OK;

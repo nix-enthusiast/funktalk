@@ -139,5 +139,24 @@ with tempfile.TemporaryDirectory() as d:
     (folder / "text.image").write_text("hello " * 20)
     check("no image", ide.check(folder / "text.image"), "this is not a 32-bit Spur image")
 
+# ---- the same pages on the website, for Squeak in a window
+sys.path.insert(0, str(ROOT / "website"))
+import server as website
+with tempfile.TemporaryDirectory() as d:
+    subprocess.run([sys.executable, ROOT / "website/static.py", d], check=True, capture_output=True)
+    files = {p.name: p.read_bytes() for p in pathlib.Path(d, "squeak").iterdir()}
+server = website.Server(("127.0.0.1", 0), website.Handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+def get(path):
+    c = http.client.HTTPConnection("127.0.0.1", server.server_address[1])
+    c.request("GET", path)
+    r = c.getresponse()
+    return r.status, r.read()
+check("the files", sorted(files), ["desktop.wasm", "disk.js", "index.html", "info.json", "page.js", "worker.js"])
+check("both websites have the same", [n for n, text in files.items() if get("/squeak/" + n) != (200, text)], [])
+check("the page of Squeak", get("/squeak/"), (200, files["index.html"]))
+check("only these files", get("/squeak/ide.py")[0], 404)
+check("where Squeak comes from", json.loads(files["info.json"])["download"].startswith("https://files.squeak.org/"), True)
+
 print(f"{passed} passed, {failed} failed")
 sys.exit(failed > 0)

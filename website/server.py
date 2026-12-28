@@ -14,6 +14,12 @@ sys.path.insert(0, str(HERE.parent / "tools"))
 import host, session
 
 REPOSITORY = "https://github.com/nix-enthusiast/funktalk"
+# The Squeak that people can run. Their browser downloads it, this server never does.
+SQUEAK = {"name": "Squeak 6.1",
+          "download": "https://files.squeak.org/6.1/Squeak6.1-23976-32bit/Squeak6.1-23976-32bit.zip"}
+IDE = HERE.parent / "ide"
+DESKTOP = HERE.parent / "vm/prebuilt/desktop.wasm"
+SQUEAK_PAGES = "index.html", "page.js", "worker.js", "disk.js"
 LIMIT = 4 << 20                         # bytes in a request
 SECONDS = 10                            # to compile one input
 LONGEST = 20                            # seconds that one request may wait
@@ -103,6 +109,13 @@ class Handler(BaseHTTPRequestHandler):
         name = "index.html" if path == "/" else path[1:]
         if name in ("index.html", "style.css", "page.js", "vm.js"):
             self.reply(200, TYPES[pathlib.Path(name).suffix], (HERE / name).read_bytes())
+        elif name == "squeak/" or name in [f"squeak/{n}" for n in SQUEAK_PAGES]:
+            file = IDE / (name.partition("/")[2] or "index.html")
+            self.reply(200, TYPES[file.suffix], file.read_bytes())
+        elif name == "squeak/desktop.wasm":
+            self.reply(200, "application/wasm", DESKTOP.read_bytes())
+        elif name == "squeak/info.json":
+            self.reply(200, "application/json", json.dumps(SQUEAK).encode())
         elif name == "funktalk.wasm":
             self.reply(200, "application/wasm", self.server.wasm)
         elif name == "fresh.image":

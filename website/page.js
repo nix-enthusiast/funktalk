@@ -325,6 +325,12 @@ $("export").onclick = async () => {
   ready();
   input.focus();
 };
+let squeak;
+$("squeak").onclick = () => {
+  if (squeak && !squeak.closed) return squeak.focus();
+  const width = Math.min(1280, window.screen.availWidth), height = Math.min(860, window.screen.availHeight);
+  squeak = open("squeak/", "", `popup,width=${width},height=${height}`);
+};
 $("guide-button").onclick = e => {
   const guide = $("guide");
   guide.hidden = !guide.hidden;

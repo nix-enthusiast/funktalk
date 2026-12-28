@@ -22,6 +22,11 @@ def main():
     fresh = session.fresh(host.TINY)
     (a.folder / "fresh.image").write_bytes(fresh)
     (a.folder / "info.json").write_text(json.dumps(server.describe(repository=a.repository, python=a.python, heap=host.HEAP)))
+    squeak = a.folder / "squeak"
+    squeak.mkdir(exist_ok=True)
+    for f in [*(server.IDE / n for n in server.SQUEAK_PAGES), server.DESKTOP]:
+        shutil.copyfile(f, squeak / f.name)
+    (squeak / "info.json").write_text(json.dumps(server.SQUEAK))
     (a.folder / ".nojekyll").touch()
     for name in ("LICENSE", "THIRD-PARTY.md"):
         shutil.copyfile(host.ROOT / name, a.folder / f"{pathlib.Path(name).stem}.txt")
@@ -29,7 +34,7 @@ def main():
         z.writestr("fresh.image", fresh)
         for f in sorted([*host.ROOT.glob("tools/*.py"), *host.ROOT.glob("lib/std/*.funk")]):
             z.write(f, f.relative_to(host.ROOT))
-    print(f"{a.folder}: {sum(f.stat().st_size for f in a.folder.iterdir()) // 1024} KB")
+    print(f"{a.folder}: {sum(f.stat().st_size for f in a.folder.rglob('*')) // 1024} KB")
 
 if __name__ == "__main__":
     main()

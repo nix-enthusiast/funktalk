@@ -10,21 +10,70 @@ const RED = 4, YELLOW = 2, BLUE = 1, SHIFT = 1, CTRL = 2, OPTION = 4, COMMAND = 
 const KEYS = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, Delete: 127, Insert: 5, Home: 1, End: 4,
   PageUp: 11, PageDown: 12, ArrowLeft: 28, ArrowRight: 29, ArrowUp: 30, ArrowDown: 31 };
 
-const say = (text, again) => {
+/** Shows a text instead of the screen, and buttons: { label: what to do }. */
+const say = (text, buttons = {}) => {
   note.textContent = text;
   note.hidden = !text;
-  if (!again) return;
-  const button = document.createElement("button");
-  button.textContent = "Start again";
-  button.onclick = () => location.reload();
-  note.append(button);
-  button.focus();
+  for (const [label, action] of Object.entries(buttons)) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.onclick = action;
+    note.append(button);
+  }
+  note.querySelector("button")?.focus();
 };
+const again = { "Start again": () => location.reload() };
+let disk;                                     // only on the website, see disk.js
 
-if (!self.crossOriginIsolated) say("This page needs shared memory, which browsers only allow on http://localhost and https.");
-else start();
+main().catch(e => say(`This did not work.\n${e.message}`, again));
 
-function start() {
+async function main() {
+  // ide.py says { image }, the website { name, download }.
+  const info = await (await fetch("info.json")).json();
+  document.title = info.name ?? info.image.replace(/\.image$/, "");
+  if (!self.crossOriginIsolated && info.download) await isolate();
+  if (!self.crossOriginIsolated) return say("This page needs shared memory, which browsers only allow on http://localhost and https.");
+  if (!info.download) return start({ image: info.image });
+  // Two of them would save over each other.
+  await navigator.locks.request(info.name, { ifAvailable: true }, async lock => {
+    if (!lock) return say(`${info.name} is already open in another window.`);
+    disk = await import("./disk.js");
+    let files = await disk.open(info.name);
+    navigator.storage?.persist?.();           // asks the browser not to clean this up
+    if (!files.size) files = await disk.fill(info, text => say(text), choose);
+    again[`Delete my ${info.name} and download it again`] = async () => {
+      if (!confirm(`Everything you saved in this ${info.name} will be gone.`)) return;
+      await disk.clear();
+      location.reload();
+    };
+    say("Starting…");
+    const image = [...files.keys()].filter(n => /\.image$/i.test(n)).sort((a, b) => files.get(b).time - files.get(a).time)[0];
+    start({ image, files });
+    await new Promise(() => {});              // keeps the lock while this window is open
+  });
+}
+
+/** Asks for a file on this computer. */
+const choose = text => new Promise(resolve => {
+  const input = Object.assign(document.createElement("input"), { type: "file", accept: ".zip" });
+  input.onchange = () => input.files[0] && resolve(input.files[0]);
+  say(text, { "Choose the file": () => input.click(), ...again });
+});
+
+/** GitHub Pages cannot send the headers for shared memory. A service worker adds them,
+ *  which takes one reload. */
+async function isolate() {
+  if (!navigator.serviceWorker || sessionStorage.getItem("squeak-reloaded")) return;
+  await Promise.race([
+    navigator.serviceWorker.register("../sw.js").then(() => navigator.serviceWorker.ready),
+    new Promise(resolve => setTimeout(resolve, 3000)),
+  ]);
+  sessionStorage.setItem("squeak-reloaded", "1");
+  location.reload();
+  await new Promise(() => {});
+}
+
+function start(given) {
   const shared = new SharedArrayBuffer((HEAD + EVENTS * 8) * 4 + CLIP);
   const control = new Int32Array(shared, 0, HEAD + EVENTS * 8), clip = new Uint8Array(shared, control.byteLength);
   const send = (type, ...rest) => {
@@ -46,13 +95,14 @@ function start() {
       }
       pen.putImageData(new ImageData(new Uint8ClampedArray(data.pixels), right - left, bottom - top), left, top);
       if (!note.hidden) { say(""); canvas.focus(); }
-    } else if (data.memory) document.title = `${Math.round(data.memory / 1048576)} MB – Smalltalk`;
+    } else if (data.keep) disk.keep(data.keep, data.file);
+    else if (data.drop) disk.drop(data.drop);
     else if (data.clip !== undefined) navigator.clipboard?.writeText(data.clip).catch(() => {});
     else if (data.problem) say(data.problem);
-    else if (data.done) say(data.crash ? `The image has stopped.\n${data.crash}` : "The image has quit.", true);
+    else if (data.done) say(data.crash ? `The image has stopped.\n${data.crash}` : "The image has quit.", again);
   };
-  worker.onerror = e => say(`The image could not start.\n${e.message}`, true);
-  worker.postMessage(shared);
+  worker.onerror = e => say(`The image could not start.\n${e.message}`, again);
+  worker.postMessage({ shared, ...given }, [...given.files?.values() ?? []].filter(f => f.bytes).map(f => f.bytes.buffer));
   resize();
   addEventListener("resize", resize);
 

@@ -81,6 +81,10 @@ strict about the types of functions, so `vm/plugins.py` and `vm/fix_interp.py` c
 some that other machines let pass. Without a browser the screen is a file, which is how
 the tests look at it.
 
+The website has the same pages under `squeak/`, for its button "Run Squeak". There is no
+`ide.py` behind them: the browser downloads Squeak from squeak.org once, unpacks it and
+keeps the files in IndexedDB (`ide/disk.js`). `SQUEAK` in `website/server.py` says which.
+
 ### Files
 
 A program can use the files in the folder you run it from, and nothing else.

@@ -19,7 +19,7 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
     share=$out/share/funktalk
     mkdir -p "$share"
-    cp -r LICENSE THIRD-PARTY.md lib tools vm website "$share"
+    cp -r LICENSE THIRD-PARTY.md ide lib tools vm website "$share"
     wrap() {
       makeWrapper ${lib.getExe python3} "$out/bin/$1" --add-flags "$share/$2" \
         --set PYTHONDONTWRITEBYTECODE 1 \
