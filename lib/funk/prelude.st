@@ -147,6 +147,14 @@ Object extend [
     text [ ^ self printString ]
     repr [ ^ self text ]
     kindText [ ^ self class name ]
+    hintFor: selector [ ^ '' ]
+    "Each name and its value, as others see it: a getter of your own decides."
+    fields [
+        | all |
+        all := OrderedDictionary new.
+        self class fieldNames do: [:each | all at: each put: (self perform: (self class selectorNamed: each))].
+        ^ all
+    ]
     "For  first ? step : run blocks, take anything else as it is."
     attempt [ ^ self ]
     valueAfter: value [ ^ self ]
@@ -159,7 +167,8 @@ Object extend [
             receiver: self;
             signal: self kindText , ' has no ' , (self operatorText: name) ,
                 (count = 0 ifTrue: [''] ifFalse: [
-                    ' taking ' , count printString , (count = 1 ifTrue: [' value'] ifFalse: [' values'])])
+                    ' taking ' , count printString , (count = 1 ifTrue: [' value'] ifFalse: [' values'])]) ,
+                (self hintFor: aMessage selector asString)
     ]
     operatorText: name [
         name = '\\' ifTrue: [^ '%'].
@@ -196,6 +205,22 @@ Object extend [
     ]
 ]
 Behavior extend [
+    hintFor: selector [ ^ (self selectorNamed: selector) isNil ifTrue: [''] ifFalse: [', but its objects do'] ]
+    "What an object of this class starts with. The class has no values, only the objects."
+    fields [
+        | all |
+        all := OrderedDictionary new.
+        self fieldNames do: [:each | all at: each put: nil].
+        ^ all
+    ]
+    "Those that the compiler gave a setter, so nothing internal. The names are in slot 5 of a class."
+    fieldNames [
+        | names |
+        names := self superclass isNil ifTrue: [OrderedCollection new] ifFalse: [self superclass fieldNames].
+        (self instVarAt: 5) do: [:each |
+            (self selectorNamed: each , '=') notNil ifTrue: [names add: each]].
+        ^ names
+    ]
     "The symbol that my objects understand, or nil. asSymbol would make a new one."
     selectorNamed: aString [
         | class |
@@ -418,6 +443,19 @@ OrderedCollection extend [
     hash [ ^ self size ]
 ]
 Dictionary extend [
+    "With two parameters the block gets the key too."
+    for: aBlock [
+        aBlock numArgs = 2 ifFalse: [^ super for: aBlock].
+        self associationsDo: [:each | aBlock value: each key value: each value].
+        ^ nil
+    ]
+    map: aBlock [
+        | list |
+        aBlock numArgs = 2 ifFalse: [^ super map: aBlock].
+        list := OrderedCollection new.
+        self associationsDo: [:each | list add: (aBlock value: each key value: each value)].
+        ^ list
+    ]
     values [
         | list |
         list := OrderedCollection new.
@@ -578,10 +616,40 @@ Object subclass: Mailbox [
 
 "What travels through a pipeline once a step has failed on it: either the error,
  or the value the handler gave instead. The remaining steps let it pass."
+"Goes through its keys in the order in which they came."
+Dictionary subclass: OrderedDictionary [
+    | order |
+    keys [ ^ order isNil ifTrue: [OrderedCollection new] ifFalse: [order copy] ]
+    keysDo: aBlock [ self keys do: aBlock ]
+    do: aBlock [ self keys do: [:each | aBlock value: (self at: each)] ]
+    associationsDo: aBlock [ self keys do: [:each | aBlock value: (self associationAt: each)] ]
+    at: key put: value [
+        order isNil ifTrue: [order := OrderedCollection new].
+        (self includesKey: key) ifFalse: [order add: key].
+        ^ super at: key put: value
+    ]
+    removeKey: key ifAbsent: aBlock [
+        (self includesKey: key) ifFalse: [^ aBlock value].
+        order remove: key.
+        ^ super removeKey: key ifAbsent: aBlock
+    ]
+    copy [
+        | new |
+        new := self class new.
+        self associationsDo: [:each | new at: each key put: each value].
+        ^ new
+    ]
+]
+
 "class Foo is Open: its objects can get more fields while the program runs."
 Object subclass: Open [
     | added |
-    fields [ ^ added isNil ifTrue: [OrderedCollection new] ifFalse: [added keys asList] ]
+    fields [
+        | all |
+        all := super fields.
+        added isNil ifFalse: [added associationsDo: [:each | all at: each key put: each value]].
+        ^ all
+    ]
     addField: name _: value [
         | setter |
         (name isKindOf: String) ifFalse: [^ Bug new receiver: self; signal: 'the name of a field is a text, not ' , name repr].
@@ -590,7 +658,7 @@ Object subclass: Open [
         setter notNil ifTrue: [^ self perform: setter with: value].
         (self class selectorNamed: name) notNil ifTrue: [
             ^ Bug new receiver: self; signal: self kindText , ' has a method ' , name , ' already'].
-        added isNil ifTrue: [added := Dictionary new].
+        added isNil ifTrue: [added := OrderedDictionary new].
         ^ added at: name copy put: value
     ]
     getField: name [

@@ -29,4 +29,5 @@ jobs:
             export HEAP=327680 PAGES=9 FUNK_VM=$PWD/small.wasm
             vm/build.sh small.wasm
             bin/funk tests/lang.funk
+            bin/funk tests/objects.funk
             bin/funk tests/tests.st'

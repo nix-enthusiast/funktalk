@@ -126,6 +126,8 @@ class Image:
         for a in gd.data[1].data:
             if a is not self.nil:
                 self.globals[a.data[0].data.decode()] = a
+        listed = {id(a) for a in gd.data[1].data}
+        self.unlisted = {n for n, a in self.globals.items() if id(a) not in listed}
         # Classes of modules go by their global name, others by their own.
         inside = {n: a.data[1] for n, a in self.globals.items() if n.startswith("mod ")}
         hidden = {id(k) for k in inside.values()}
@@ -238,6 +240,9 @@ class Image:
             self.roots.data[page].data[slot] = c
             self.classes[c.hash] = c
         self.named[name] = cls
+        if name in self.unlisted:               # a constant inside another class, such as Float's Pi
+            self.unlisted.remove(name)
+            del self.globals[name]
         self.set_global(name, cls)
         return cls
 

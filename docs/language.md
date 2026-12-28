@@ -134,7 +134,10 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
   `x=: { self, value | ... }` to set. Inside the class `self.x` is always the field.
 - `class Foo is Open` lets its objects get more fields while the program runs:
   `foo.color = "red"`, or `foo.addField(name, value)` when the name is a value too. There
-  are also `getField(name)`, `removeField(name)` and `fields`, the list of added names.
+  are also `getField(name)` and `removeField(name)`.
+- `obj.fields` is a dictionary of the names and values of its fields, in order:
+  `obj.fields.for({ name, value | ... })`. It is a copy, changing it does not change the
+  object. `Dog.fields` has the names, with `nil` for the values.
 - `super.speak()` calls the parent's version.
 - Define `text` to choose how `print` shows an object, and operators by name:
   `+: { self, other | ... }`
