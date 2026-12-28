@@ -46,7 +46,8 @@ function start() {
       }
       pen.putImageData(new ImageData(new Uint8ClampedArray(data.pixels), right - left, bottom - top), left, top);
       if (!note.hidden) { say(""); canvas.focus(); }
-    } else if (data.clip !== undefined) navigator.clipboard?.writeText(data.clip).catch(() => {});
+    } else if (data.memory) document.title = `${Math.round(data.memory / 1048576)} MB – Smalltalk`;
+    else if (data.clip !== undefined) navigator.clipboard?.writeText(data.clip).catch(() => {});
     else if (data.problem) say(data.problem);
     else if (data.done) say(data.crash ? `The image has stopped.\n${data.crash}` : "The image has quit.", true);
   };

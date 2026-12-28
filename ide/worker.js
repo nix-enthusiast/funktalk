@@ -138,16 +138,17 @@ onmessage = async ({ data: shared }) => {
     },
   });
   const now = clock => clock === 0 ? performance.timeOrigin + performance.now() : performance.now();
-  let printed = "";
+  let printed = "", shown = 0;
   const root = { dir: "" };
 
   const info = JSON.parse(ask("GET", "info.json").responseText);
-  const args = strings(["smalltalk", "/image/" + info.image].map(s => encode(s + "\0"))), none = strings([]);
+  const args = strings(["smalltalk", "/image/" + info.image].map(s => encode(s + "\0"))), env = strings([encode(`UTC_OFFSET=${-new Date().getTimezoneOffset() * 60}\0`)]);
   const wasi = {
-    args_sizes_get: args.sizes, args_get: args.get, environ_sizes_get: none.sizes, environ_get: none.get,
+    args_sizes_get: args.sizes, args_get: args.get, environ_sizes_get: env.sizes, environ_get: env.get,
     clock_time_get(clock, _, out) { view().setBigUint64(out, BigInt(Math.round(now(clock) * 1000)) * 1000n, true); return OK; },
     poll_oneoff(subs, events, count, out) {   // the VM only ever sleeps
       storeOld();
+      if (memory.buffer.byteLength !== shown) postMessage({ memory: shown = memory.buffer.byteLength });
       const clock = view().getUint32(subs + 16, true), absolute = view().getUint16(subs + 40, true) & 1;
       let ms = Number(view().getBigUint64(subs + 24, true)) / 1e6;
       if (absolute) ms -= now(clock);

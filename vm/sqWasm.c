@@ -64,15 +64,23 @@ static usqLong usecNow(clockid_t c)
 static usqLong startUsecs;
 usqLong ioUTCMicrosecondsNow(void) { return usecNow(CLOCK_REALTIME) + SqueakEpochDelta * 1000000; }
 usqLong ioUTCMicroseconds(void) { return ioUTCMicrosecondsNow(); }
-usqLong ioLocalMicrosecondsNow(void) { return ioUTCMicrosecondsNow(); }
-usqLong ioLocalMicroseconds(void) { return ioUTCMicrosecondsNow(); }
-usqLong ioUTCStartMicroseconds(void) { return startUsecs; }
+#ifdef DESKTOP
+sqInt ioLocalSecondsOffset(void)	/* WASI knows no time zones, so the host says it */
+{
+	char *s = getenv("UTC_OFFSET");
+	return s ? atoi(s) : 0;
+}
+#else
 sqInt ioLocalSecondsOffset(void) { return 0; }
+#endif
+usqLong ioLocalMicrosecondsNow(void) { return ioUTCMicrosecondsNow() + ioLocalSecondsOffset() * 1000000LL; }
+usqLong ioLocalMicroseconds(void) { return ioLocalMicrosecondsNow(); }
+usqLong ioUTCStartMicroseconds(void) { return startUsecs; }
 void ioUpdateVMTimezone(void) {}
 void ioInitTime(void) { startUsecs = ioUTCMicrosecondsNow(); }
 unsigned int ioMSecs(void) { return usecNow(CLOCK_MONOTONIC) / 1000; }
 unsigned int ioMicroMSecs(void) { return ioMSecs(); }
-sqInt ioSecondsNow(void) { return ioUTCMicrosecondsNow() / 1000000; }
+sqInt ioSecondsNow(void) { return ioLocalMicrosecondsNow() / 1000000; }
 sqInt ioSeconds(void) { return ioSecondsNow(); }
 sqLong ioHighResClock(void) { return usecNow(CLOCK_MONOTONIC); }
 void ioGetClockLogSizeUsecsIdxMsecsIdx(sqInt *n, void **a, sqInt *b, void **c, sqInt *d)
