@@ -130,8 +130,9 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
   too: `Animal.kinds()`.
 - `self.x = ...` in any method creates a field, which is `nil` until that method runs.
   Others can read and set it as `obj.x`: these are two methods that the class gets by
-  itself. Write your own to replace them, `x: { self | ... }` to read and
-  `x=: { self, value | ... }` to set. Inside the class `self.x` is always the field.
+  itself. Write your own to replace them: `x: { self | ... }` to read, and
+  `x=: { self, old, new | new }` to set, where the answer is stored. With one value,
+  `x=: { self, value | ... }` is an ordinary method and stores nothing by itself. Inside the class `self.x` is always the field.
 - `class Foo is Open` lets its objects get more fields while the program runs:
   `foo.color = "red"`, or `foo.addField(name, value)` when the name is a value too. There
   are also `getField(name)` and `removeField(name)`.
@@ -140,16 +141,15 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
   object. `Dog.fields` has the names, with `nil` for the values.
 - In a class `Self` is the class itself. A method without `self` belongs to the class:
   `limit: { 100 }` is a constant, `Dog.limit`. For a value that can change, write its
-  setter too, one that assigns `Self.count`:
+  setter too. It gets the old and the new value, and its answer is what the class keeps:
 
       class Dog {
-        count: { 0 }                                  # its first value, runs once
-        count=: { value | Self.count = value }
+        count: { 0 }                                  # the first value, runs once
+        count=: { old, new | new < old ? old ! new }  # never goes down
         init: { Self.count += 1 }
       }
 
-  `Dog.count = 5` always goes through that setter, also inside the class. Only the setter
-  itself reaches the value directly. Subclasses share it.
+  Every change goes through that setter, also inside the class. Subclasses share the value.
 - `super.speak()` calls the parent's version.
 - Define `text` to choose how `print` shows an object, and operators by name:
   `+: { self, other | ... }`

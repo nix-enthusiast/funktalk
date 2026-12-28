@@ -455,6 +455,14 @@ class SessionScope(Scope):
 def spelled(scope, name):
     return SessionScope.PREFIX + name if isinstance(scope, SessionScope) else name
 
+def is_setter(d):
+    """A method for  dog.age = 5 , and not an operator such as <= ."""
+    return d.name.endswith("=") and (d.name[0].isalpha() or d.name[0] == "_")
+
+def stores(d):
+    """age=: { self, old, new | ... } answers what to store. With one value it is just a method."""
+    return is_setter(d) and len(set(d.block.params) - {"self", "super"}) == 2
+
 def selector(name, count, labels=()):
     parts = [l or "_" for l in labels[1:]] or ["_"] * (count - 1)
     return name + "".join(f":{p}" for p in parts) + ":" if count else name
@@ -468,7 +476,6 @@ def lit(line, value):
 
 class Lowering:
     replacing = False           # may definitions replace earlier ones?
-    setting = None              # the stored value whose setter is being compiled
     updates = 0                 # += inside the target of another one
 
     def __init__(self, img, program, library, registry=None, module=None):
@@ -694,6 +701,8 @@ class Lowering:
                     walk(v)
         for m in d.methods:
             walk(m.block)
+            if stores(m) and "self" in m.block.params and m.name[:-1] not in inherited + own:
+                own.append(m.name[:-1])
         d.own = own
         return inherited + own
 
@@ -735,9 +744,7 @@ class Lowering:
         fields, methods, taken = self.fields_of(d), [], set()
         stored = self.stored_values(d)
         for m in d.methods:
-            self.setting = m.name[:-1] if m.name[:-1] in stored and m.name.endswith("=") else None
             node = self.method(d.path, m, fields, d)
-            self.setting = None
             if m.name in stored and not node.params:
                 # The block only runs for the first value, as a method of its own.
                 l, first = m.line, m.name + " first"
@@ -745,6 +752,16 @@ class Lowering:
                 methods[-1].temps = node.temps
                 start = Node("block", l, params=[], temps=[], stmts=[send(l, name(l, self.global_name(d.name)), first)])
                 node.temps, node.stmts = [], [Node("return", l, value=send(l, self.cell(l, d, m.name), "get:", start))]
+            elif stores(m):
+                # The block is a method of its own here too. Its answer is stored.
+                l, x, kept = m.line, m.name[:-1], copy.copy(node)
+                kept.sel = selector(m.name + " next", 2)
+                methods.append(kept)
+                me = name(l, self.global_name(d.name) if node.meta else "self")
+                old = send(l, me, x) if node.meta else name(l, "self." + x)
+                new = send(l, me, kept.sel, old, name(l, "value"))
+                node = self.simple(l, m.name, ["value"], [Node("return", l, value=(
+                    send(l, self.cell(l, d, x), "set:", new) if node.meta else Node("assign", l, name="self." + x, value=new)))], node.meta)
             if (node.sel, node.meta) in taken:
                 raise CompileError(f"{d.path}:{m.line}: {d.name} has two methods {m.name} with the same parameters")
             taken.add((node.sel, node.meta))
@@ -776,25 +793,29 @@ class Lowering:
         return Node("class", d.line, sup=d.parent, name=self.global_name(d.name), title=d.name, ivars=d.own, cvars=[self.cell_name(d, x) for x in stored], methods=methods)
 
     def stored_values(self, d):
-        """count=: { value | Self.count = value } makes count a value that the class keeps."""
+        """count=: { old, new | new } makes count a value that the class keeps."""
         found = []
-        def assigns(n, x):
-            if isinstance(n, list):
-                return any(assigns(v, x) for v in n)
-            return isinstance(n, Node) and (
-                n.kind in ("assign", "update") and self.own_static(n.target, d) == x
-                or any(assigns(v, x) for v in n.__dict__.values()))
         for m in d.methods:
             x = m.name[:-1]
-            if m.name[0].isalpha() and m.name.endswith("=") and not {"self", "super"} & set(m.block.params) and assigns(m.block, x):
-                if not any(g.name == x and not g.block.params for g in d.methods):
-                    raise CompileError(f"{d.path}:{m.line}: {x} needs a first value: {x}: {{ ... }}")
-                found.append(x)
+            if is_setter(m) and not {"self", "super"} & set(m.block.params):
+                if self.assigns_static(m.block, x, d):
+                    raise CompileError(f"{d.path}:{m.line}: {m.name} would call itself here. "
+                                       f"Answer the value to store instead: {m.name}: {{ old, new | new }}")
+                if stores(m):
+                    if not any(g.name == x and not g.block.params for g in d.methods):
+                        raise CompileError(f"{d.path}:{m.line}: {x} needs a first value: {x}: {{ ... }}")
+                    found.append(x)
         return found
 
-    def own_static(self, n, d):
-        """The name in Self.name or Dog.name, where d is Dog."""
-        return n.name if n.kind == "get" and n.rcvr.kind == "name" and n.rcvr.name in ("Self", d.name) else None
+    def assigns_static(self, n, x, d):
+        """Is there a Self.x = ... in n, or Dog.x = ... where d is Dog?"""
+        if isinstance(n, list):
+            return any(self.assigns_static(v, x, d) for v in n)
+        if not isinstance(n, Node):
+            return False
+        t = n.target if n.kind in ("assign", "update") else None
+        return bool(t and t.kind == "get" and t.name == x and t.rcvr.kind == "name" and t.rcvr.name in ("Self", d.name)) \
+            or any(self.assigns_static(v, x, d) for v in n.__dict__.values())
 
     def cell_name(self, d, x):
         return f"{self.global_name(d.name)} {x}"        # no other name has a space
@@ -829,8 +850,8 @@ class Lowering:
             self.has_self = True
             sel = BINARY[d.name][1] or self.fail(d, f"{d.name} cannot be redefined")
         elif d.name.endswith("="):
-            if len(params) != 1:
-                self.fail(d, f"{d.name} takes one value, and self before it if it is for objects")
+            if len(params) not in (1, 2):
+                self.fail(d, f"{d.name} takes the old and the new value, and self before them if it is for objects")
             sel = d.name
         else:
             sel = selector(d.name, len(params))
@@ -1063,8 +1084,6 @@ class Lowering:
             return self.assign(n, t.name, self.expr(n.value, scope), scope)
         if t.kind == "index":
             return send(l, self.expr(t.rcvr, scope), "at:put:", self.expr(t.index, scope), self.expr(n.value, scope))
-        if self.setting and self.own_static(t, self.cls) == self.setting:       # not the setter again
-            return send(l, self.cell(l, self.cls, t.name), "set:", self.expr(n.value, scope))
         if t.rcvr.kind == "self":
             self.x_self(t.rcvr, scope)
             if t.name not in self.fields:
