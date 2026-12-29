@@ -46,7 +46,7 @@ Object subclass: Builtins [
     Builtins class >> append: name _: value [ ^ self store: value in: name append: true ]
     Builtins class >> store: value in: name append: more [
         | result |
-        result := self writeFile: name text text: value text append: more.
+        result := self writeFile: name text text: (value class == ByteArray ifTrue: [value] ifFalse: [value text]) append: more.
         result class == Array ifTrue: [^ FileError signal: 'cannot write ' , name text , ': ' , (result at: 1)].
         ^ value
     ]
@@ -131,7 +131,7 @@ Object subclass: Builtins [
     ]
     Builtins class >> write: text on: out width: width left: left zeros: zeros [
         | fill |
-        fill := width ifNil: [0] ifNotNil: [width - text letters].
+        fill := width ifNil: [0] ifNotNil: [width - text _size].
         left ifTrue: [out nextPutAll: text. fill timesRepeat: [out nextPut: $ ]. ^ self].
         zeros ifFalse: [fill timesRepeat: [out nextPut: $ ]. out nextPutAll: text. ^ self].
         (text size > 0 and: [(text at: 1) = $-])
@@ -192,7 +192,7 @@ Object extend [
         index isInteger ifFalse: [
             ^ Bug new receiver: self; signal: 'an index must be a whole number, not ' , index repr].
         ^ IndexError new receiver: self; signal:
-            'no item ' , index printString , ', the size is ' , self size printString
+            'no item ' , index printString , ', the size is ' , self _size printString
     ]
     mustBeBoolean [ ^ Bug new receiver: self; signal: 'a condition must be true or false, not ' , self repr ]
     andAlso: aBlock [ ^ self notLogical: 'and' ]
@@ -512,14 +512,17 @@ Collection subclass: Range [
         | whole list down |
         down := self isDown.
         whole := Range
-            start: (start isNil ifTrue: [down ifTrue: [aCollection size] ifFalse: [1]] ifFalse: [start])
-            end: (end isNil ifTrue: [down ifTrue: [1] ifFalse: [aCollection size]] ifFalse: [end])
+            start: (start isNil ifTrue: [down ifTrue: [aCollection _size] ifFalse: [1]] ifFalse: [start])
+            end: (end isNil ifTrue: [down ifTrue: [1] ifFalse: [aCollection _size]] ifFalse: [end])
             step: step.
-        list := whole map: [:each | aCollection at: each].
-        (aCollection isKindOf: String) ifFalse: [^ list].
-        whole := String new: list size.
-        1 to: list size do: [:i | whole at: i put: (list at: i)].
-        ^ whole
+        (aCollection isKindOf: String) ifFalse: [^ whole map: [:each | aCollection _at: each]].
+        (whole start isInteger and: [whole end isInteger and: [step isNil or: [step = 1]]]) ifTrue: [
+            whole end < whole start ifTrue: [^ ''].
+            whole start < 1 ifTrue: [^ aCollection noItem: whole start].
+            whole end > aCollection _size ifTrue: [^ aCollection noItem: whole end].
+            ^ aCollection letters: whole start to: whole end].
+        list := aCollection asList.
+        ^ (whole map: [:each | list at: each]) join: ''
     ]
 ]
 Collection extend [
@@ -578,11 +581,13 @@ Builtins extend [
     "[a in list, b in other | ...]. Side by side, up to the end of the shortest."
     Builtins class >> from: sources do: aBlock into: answer [
         | lists count |
-        sources size = 1 ifTrue: [^ (sources at: 1) do: [:each | answer value: (aBlock value: each)]].
+        sources size = 1 ifTrue: [^ ((sources at: 1) isKindOf: String)
+            ifTrue: [(sources at: 1) lettersDo: [:each | answer value: (aBlock value: each)]]
+            ifFalse: [(sources at: 1) do: [:each | answer value: (aBlock value: each)]]].
         count := nil.
         sources do: [:each |
             (each class == Range and: [each end isNil]) ifFalse: [
-                count := count isNil ifTrue: [each size] ifFalse: [count min: each size]]].
+                count := count isNil ifTrue: [each _size] ifFalse: [count min: each _size]]].
         count isNil ifTrue: [^ Bug signal: 'one of these needs an end: ' , sources asList text].
         lists := sources collect: [:each | each class == Range ifTrue: [each take: count] ifFalse: [each asList]].
         1 to: count do: [:i |
@@ -651,52 +656,143 @@ Dictionary extend [
     ]
 ]
 
-String extend [
-    at: index [
-        <primitive: 63>
-        ^ index class == Range ifTrue: [index partOf: self] ifFalse: [self noItem: index]
+"Smalltalk's own code in this image works with the bytes of a text. Programs in FunkTalk see
+letters: the compiler turns their  size at first last  into these messages, which start
+with _ . For everything but texts they are the same."
+Object extend [
+    _size [ ^ self size ]
+    _at: index [ ^ self at: index ]
+    _at: index put: value [ ^ self at: index put: value ]
+    _first [ ^ self first ]
+    _last [ ^ self last ]
+]
+OrderedCollection extend [
+    _at: index [
+        (index isInteger and: [index >= 1 and: [index <= self size]]) ifFalse: [^ self at: index].
+        ^ array at: firstIndex + index - 1
     ]
+]
+"The primitives are in vm/text.c. Those that make a text answer nil when they cannot."
+String extend [
+    _size [ <primitive: 'primitiveSize' module: 'TextPlugin'> ^ self size ]
+    from: a to: b [ <primitive: 'primitiveFrom:to:' module: 'TextPlugin'> ^ nil ]
+    letterAt: byte [ <primitive: 'primitiveLetterAt:' module: 'TextPlugin'> ^ nil ]
+    upper: aBoolean [ <primitive: 'primitiveCase:' module: 'TextPlugin'> ^ nil ]
+    asBytes [ <primitive: 'primitiveBytes' module: 'TextPlugin'> ^ nil ]
+    bytesOrder: other [ <primitive: 'primitiveOrder:' module: 'TextPlugin'> ^ self compare: self with: other collated: AsciiOrder ]
+    find: part from: byte [ <primitive: 'primitiveFind:from:' module: 'TextPlugin'> ^ 0 ]
+    are: kind [ <primitive: 'primitiveIs:' module: 'TextPlugin'> ^ false ]
+    code [ <primitive: 'primitiveCode' module: 'TextPlugin'> ^ Bug new receiver: self; signal: self repr , ' does not start with a letter' ]
+
+    _at: index [
+        | letter |
+        index class == Range ifTrue: [^ index partOf: self].
+        (index isInteger and: [index >= 1]) ifFalse: [^ self noItem: index].
+        letter := self from: index to: index.
+        letter isNil ifFalse: [^ letter].
+        index > self _size ifTrue: [^ self noItem: index].
+        ^ Builtins room: [self from: index to: index]
+    ]
+    _at: index put: value [
+        ^ Bug new receiver: self; signal: 'a text cannot be changed, but + makes a new one'
+    ]
+    _first [ ^ self _at: 1 ]
+    _last [ ^ self _at: (self _size max: 1) ]
+    letters: from to: to [ ^ Builtins room: [self from: from to: to] ]
+    lettersDo: aBlock [
+        | byte size letter |
+        byte := 1.
+        size := self size.
+        [byte <= size] whileTrue: [
+            letter := Builtins room: [self letterAt: byte].
+            byte := byte + letter size.
+            aBlock value: letter]
+    ]
+    letters [ ^ self asList ]
+    asList [
+        | list |
+        list := OrderedCollection new: (self size max: 4).
+        self lettersDo: [:each | list add: each].
+        ^ list
+    ]
+    for: aBlock [ self lettersDo: aBlock. ^ nil ]
+    map: aBlock [ ^ self asList map: aBlock ]
+    filter: aBlock [ ^ self asList filter: aBlock ]
+    reduce: start _: aBlock [ ^ self asList reduce: start _: aBlock ]
+    any: aBlock [ ^ self asList any: aBlock ]
+    all: aBlock [ ^ self asList all: aBlock ]
+    sorted [ ^ self asList sorted ]
+    join: separator [ ^ self asList join: separator ]
+    reversed [ ^ self asList reversed join: '' ]
+    contains: part [
+        (part isKindOf: String) ifFalse: [^ false].
+        ^ part isEmpty or: [(self find: part from: 1) > 0]
+    ]
+    upper [ ^ Builtins room: [self upper: true] ]
+    lower [ ^ Builtins room: [self upper: false] ]
+    isLetter [ ^ self are: 1 ]
+    isDigit [ ^ self are: 2 ]
+    isSpace [ ^ self are: 3 ]
+    bytes [ ^ Builtins room: [self asBytes] ]
+    "At each of these letters. Several in a row count as one."
+    split: separators [
+        | list part all |
+        separators size = separators _size ifTrue: [^ (self findTokens: separators) asList].
+        list := OrderedCollection new.
+        all := separators asList.
+        part := WriteStream on: (String new: 20).
+        self lettersDo: [:each |
+            (all contains: each)
+                ifFalse: [part nextPutAll: each]
+                ifTrue: [
+                    part contents isEmpty ifFalse: [list add: part contents].
+                    part := WriteStream on: (String new: 20)]].
+        part contents isEmpty ifFalse: [list add: part contents].
+        ^ list
+    ]
+]
+ByteArray extend [
+    asText [ <primitive: 'primitiveFromBytes' module: 'TextPlugin'> ^ nil ]
+    decode [ ^ self asText ifNil: [Error new receiver: self; signal: 'these bytes are not a text in UTF-8'] ]
+    kindText [ ^ 'bytes' ]
+]
+OrderedCollection extend [
+    "From a list of numbers."
+    decode [ ^ self toBytes decode ]
+    toBytes [
+        | bytes |
+        bytes := ByteArray new: self size.
+        1 to: self size do: [:i | | each |
+            each := self at: i.
+            (each isInteger and: [each >= 0 and: [each <= 255]]) ifFalse: [
+                ^ Bug new receiver: self; signal: 'a byte is a number from 0 to 255, not ' , each repr].
+            bytes at: i put: each].
+        ^ bytes
+    ]
+]
+Integer extend [
+    fromCode [ <primitive: 'primitiveFromCode' module: 'TextPlugin'> ^ nil ]
+    letter [ ^ self fromCode ifNil: [Bug new receiver: self; signal: self text , ' is not the code of a letter'] ]
+]
+Builtins extend [
+    "aBlock answers nil when memory is short. Collecting garbage may help."
+    Builtins class >> room: aBlock [
+        ^ aBlock value ifNil: [
+            System garbageCollect.
+            aBlock value ifNil: [Error signal: 'not enough memory']]
+    ]
+]
+String extend [
     text [ ^ self ]
     repr [ ^ '"' , self , '"' ]
     + other [ ^ self , other text ]
-    upper [ ^ self mapped: [:c | c asUppercase] ]
-    lower [ ^ self mapped: [:c | c asLowercase] ]
-    contains: part [
-        | first |
-        (part isKindOf: String) ifFalse: [^ self includes: part].
-        part isEmpty ifTrue: [^ true].
-        first := part at: 1.
-        1 to: self size - part size + 1 do: [:i |
-            ((self at: i) = first and: [(self copyFrom: i to: i + part size - 1) = part]) ifTrue: [^ true]].
-        ^ false
-    ]
-    reversed [
-        | result |
-        result := String new: self size.
-        1 to: self size do: [:i | result at: i put: (self at: self size + 1 - i)].
-        ^ result
-    ]
-    mapped: aBlock [
-        | new |
-        new := String new: self size.
-        1 to: self size do: [:i | new at: i put: (aBlock value: (self at: i))].
-        ^ new
-    ]
-    split: separators [ ^ (self findTokens: separators) asList ]
     comparableWith: aString [ ^ self ]
     float [ ^ self number float ]
-    "Bytes 128 to 191 continue a letter of UTF-8."
-    letters [
-        | count |
-        count := 0.
-        1 to: self size do: [:i | ((self at: i) asInteger between: 128 and: 191) ifFalse: [count := count + 1]].
-        ^ count
-    ]
     < other [ ^ (self order: other) = 1 ]
     > other [ ^ (self order: other) = 3 ]
     <= other [ ^ (self order: other) <= 2 ]
     >= other [ ^ (self order: other) >= 2 ]
-    order: other [ ^ self compare: self with: (other comparableWith: self) collated: AsciiOrder ]
+    order: other [ ^ self bytesOrder: (other comparableWith: self) ]
 
     "Like -12, 3.5 or 1.5e-3. Spaces around it are fine."
     number [
@@ -754,14 +850,10 @@ Symbol extend [
 String extend [
     "An atom is not a text, whichever comes first."
     = other [
-        | size |
         self == other ifTrue: [^ true].
         (other isKindOf: String) ifFalse: [^ false].
         (self class == Symbol) == (other class == Symbol) ifFalse: [^ false].
-        size := self size.
-        size = other size ifFalse: [^ false].
-        1 to: size do: [:i | (self at: i) == (other at: i) ifFalse: [^ false]].
-        ^ true
+        ^ self size = other size and: [(self bytesOrder: other) = 2]
     ]
     "The atom with this name, the one that is there already if there is one."
     atom [

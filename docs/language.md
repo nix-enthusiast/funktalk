@@ -164,6 +164,10 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
     (1..10).for({ i | print(i) })
     3.times({ print("hi") })
 
+Texts count letters, whatever their size: `$"çay"` is 3, `"çay"[1]` is `"ç"`. They never
+change, `+` makes a new one. `"ç".bytes` has the bytes in UTF-8 and `bytes.decode` turns
+them back. `"ç".code` is 231 and `231.letter` is `"ç"`.
+
 A range goes from one end to the other, both included:
 
     1..10     1..10:2     10..1:-1     # with a step

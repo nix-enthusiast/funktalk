@@ -32,4 +32,5 @@ jobs:
             bin/funk tests/objects.funk
             bin/funk tests/ranges.funk
             bin/funk tests/maps.funk
+            bin/funk tests/texts.funk
             bin/funk tests/tests.st'

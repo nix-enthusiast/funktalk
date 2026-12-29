@@ -76,6 +76,12 @@ def entry(text, doc, indent="  "):
     """One line of help."""
     return f"{indent}{text:<{24 - len(indent)}} {doc}".rstrip() if doc else indent + text
 
+# Programs see the letters of a text, Smalltalk's own code its bytes. See prelude.st.
+LETTERS = {sel: "_" + sel for sel in ("size", "at:", "at:put:", "first", "last")}
+
+def letters(rcvr, sel):
+    return sel if rcvr.kind == "name" and rcvr.name == "super" else LETTERS.get(sel, sel)
+
 def signature(d):
     params = [p for p in d.block.params if p not in ("self", "super")]
     return d.name + (f"({', '.join(params)})" if params else "")
@@ -1083,7 +1089,8 @@ class Lowering:
         return self.assign(n, n.name, run, scope) if n.name else run
 
     def x_unary(self, n, scope):
-        return send(n.line, self.expr(n.value, scope), n.sel)
+        value = self.expr(n.value, scope)
+        return send(n.line, value, letters(value, n.sel))
 
     def x_binary(self, n, scope):
         l, left = n.line, self.expr(n.left, scope)
@@ -1175,7 +1182,7 @@ class Lowering:
                 return self.assign(n, t.name, None, scope, n.value)
             return self.assign(n, t.name, self.expr(n.value, scope), scope)
         if t.kind == "index":
-            return send(l, self.expr(t.rcvr, scope), "at:put:", self.expr(t.index, scope), self.expr(n.value, scope))
+            return send(l, self.expr(t.rcvr, scope), "_at:put:", self.expr(t.index, scope), self.expr(n.value, scope))
         if t.rcvr.kind == "self":
             self.x_self(t.rcvr, scope)
             if t.name not in self.fields:
@@ -1227,7 +1234,8 @@ class Lowering:
             return self.whole(n.line, ref)
         if ref:                                 # calls it, or answers it as a block
             return send(n.line, name(n.line, ref.module.global_name), n.name)
-        return send(n.line, self.expr(n.rcvr, scope), n.name)
+        rcvr = self.expr(n.rcvr, scope)
+        return send(n.line, rcvr, letters(rcvr, n.name))
 
     def x_range(self, n, scope):
         l = n.line
@@ -1235,7 +1243,7 @@ class Lowering:
             self.expr(x, scope) if x else lit(l, None) for x in (n.start, n.end, n.step)))
 
     def x_index(self, n, scope):
-        return send(n.line, self.expr(n.rcvr, scope), "at:", self.expr(n.index, scope))
+        return send(n.line, self.expr(n.rcvr, scope), "_at:", self.expr(n.index, scope))
 
     def x_apply(self, n, scope):
         f, l = n.func, n.line
@@ -1279,7 +1287,7 @@ class Lowering:
         args = [self.expr(a, scope) for a in n.args]
         if n.labels and n.labels[0]:
             self.fail(n, "the first argument has no label: at(key, put: value)")
-        return send(l, rcvr, selector(n.name, len(args), n.labels), *args)
+        return send(l, rcvr, letters(rcvr, selector(n.name, len(args), n.labels)), *args)
 
 class Session(Lowering):
     """Adds what was typed at a prompt to an image that remembers everything before.

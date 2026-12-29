@@ -67,8 +67,11 @@ Whole numbers also have
   hex' ] ]
 String extend [ String class >> helpText [ ^ 'a text
   + text                 joins two, a number is made into text first
-  [n]                    the letter at n, counted from 1
-  size  upper  lower  reversed
+  [n]  [2..4]            the letter at n, counted from 1, and a part
+  size  upper  lower  reversed  first  last
+  for(block)  map(block)  letters
+  isLetter  isDigit  isSpace
+  code  bytes            Unicode numbers: "a".code, 97.letter, [97].decode
   contains(text)
   split(letters)         the parts between any of these letters
   lines

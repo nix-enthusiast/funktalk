@@ -368,6 +368,7 @@ static void consoleReadLine(void)
 	vm->popthenPush(1, s);
 }
 static sqInt setInterpreter(struct VirtualMachine *vm) { return 1; }
+#include "text.c"
 /* A module exists if it exports setInterpreter. Two bytes of primitive metadata
  * follow each name's terminating NUL. */
 static sqExport consoleExports[] = {
@@ -386,7 +387,7 @@ static sqExport os_exports[] = { { 0, 0, 0 } };
 # include "plugins.h"
 # undef PLUGIN
 #endif
-static sqExport *exportTable[] = { vm_exports, os_exports, consoleExports,
+static sqExport *exportTable[] = { vm_exports, os_exports, consoleExports, textExports,
 #ifdef DESKTOP
 # define PLUGIN(name) name##_table,
 # include "plugins.h"

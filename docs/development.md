@@ -81,6 +81,10 @@ strict about the types of functions, so `vm/plugins.py` and `vm/fix_interp.py` c
 some that other machines let pass. Without a browser the screen is a file, which is how
 the tests look at it.
 
+Texts are Smalltalk strings with UTF-8 in them. Smalltalk's own code in the image works with
+their bytes. FunkTalk's compiler turns `size`, `at`, `first` and `last` into `_size` and so
+on, which count letters, with primitives from `vm/text.c`.
+
 The website has the same pages under `squeak/`, for its button "Run Squeak". There is no
 `ide.py` behind them: the browser downloads Squeak once, unpacks it and keeps the files in
 IndexedDB (`ide/disk.js`). `SQUEAK` in `website/server.py` says which. squeak.org does not
