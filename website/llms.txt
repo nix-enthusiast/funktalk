@@ -1,0 +1,70 @@
+# FunkTalk
+
+> FunkTalk is a small programming language where almost everything is a block, `{ parameters | body }`, and everything that happens is a message to an object. It runs on the OpenSmalltalk Spur VM, compiled to WebAssembly, in the browser and on the command line. Programs end in `.funk`.
+
+The language is new and resembles others less than it seems to. Do not guess from Python, Lua,
+JavaScript or Smalltalk: use what is written here, and look up the rest in the links below.
+
+A program:
+
+```funk
+## Comments start with #, those for help() with ##.
+fib: { n | n < 2 ? n ! fib(n - 1) + fib(n - 2) }
+
+class Account {
+  init: { self, owner | self.owner = owner; self.balance = 0 }
+  balance=: { self, old, new | new < 0 ? { error("not enough money") } ! new }
+  text: { self | format("%s has %d", self.owner, self.balance) }
+}
+
+Main: { args |
+  print([n in 1..10 | fib(n)])
+  a = Account.init("Ann")
+  a.balance = 100
+  { a.balance -= 500 } ! { e | print("no:", e.text) }
+  print(a)
+  ages = ["Ann": 30, "Bo": 25]
+  ages.for({ name, age | printf("%-5s %3d\n", name, age) })
+}
+```
+```text
+[1, 1, 2, 3, 5, 8, 13, 21, 34, 55]
+no: not enough money
+Ann has 100
+Ann    30
+Bo     25
+```
+
+Rules that are easy to get wrong:
+
+- `name: { ... }` defines a function or method, `name = value` sets a variable. In a file, statements only stand inside `Main: { ... }`. At the prompt they stand anywhere.
+- There are no keywords `if`, `else`, `for`, `while`, `def`, `fn`, `let`, `new`, `try`, `catch`, `break`, `continue`. `in` only appears in `[x in list | ...]`.
+- If and else are `condition ? yes ! no`. Else if is `a ? x ! b ? y ! z`. Several statements need a block: `a ? { ...; ... } ! { ... }`. The condition must be `true` or `false`. Negation is `not x`.
+- `!` also handles errors: `risky() ! { e | print(e.text) }`, `risky() ! KeyError { e | ... }`, `risky() ! 0`.
+- Loops: `(1..10).for({ i | ... })`, `list.for({ x | ... })`, `{ test }.while({ ... })`, `3.times({ ... })`. To leave a loop early, put it into a function and `return`.
+- The value of a block is its last expression. `return` leaves the whole function, even from inside a loop's block.
+- Lists, texts and ranges count from 1, and `1..5` includes 5. A step goes after a colon: `1..10:2`. Parts are `list[2..4]`, `list[3..]`, `list[..:-1]`.
+- `$x` is the size of x. There is no `len(x)`.
+- Methods list `self` first if they use it, and `super` too: `speak: { self, super | super.speak() }`. Without `self` a method belongs to the class. `Self` is the class.
+- Objects are made with `Dog.init(...)`, inheritance is `class Dog is Animal { ... }`.
+- `self.x = ...` in any method creates a field. Getters and setters exist without being written. A setter `x=: { self, old, new | new }` answers the value to store and assigns nothing.
+- A class value that can change needs a first value and a setter without `self`: `count: { 0 }` and `count=: { old, new | new }`. Use it as `Self.count`.
+- Maps are `[key: value]`, an empty one is `[:]`. `[x: 1]` uses the value of `x` as the key. `map.has(key)` asks for a key. Missing keys raise a `KeyError`.
+- `(a, b)` is a pair, `@red` is an atom, `"..."` has escapes, `'...'` is raw. Texts never change.
+- `print` ends the line, `printf` does not. `%d` needs a number, `%s` takes anything, `%%` is a percent sign. There is no interpolation in texts.
+- `^` is a power, `//` divides and rounds down, `and` and `or` are words. On integers `and`, `or` and `xor` work on the bits.
+- Modules: `std = include("std")`, then `std.math.sqrt(2)`. `std` has `math`, `random`, `files`, `time` and `continuations`.
+- Processes: `{ me | x <- me; x * 2 -> me } & worker`, then `5 -> worker` and `answer <- worker`.
+- A class of your own cannot define `[]` yet.
+
+## Docs
+
+- [Tour](docs/tutorial.md): the language in 15 short steps, every program with its output
+- [Language reference](docs/language.md): everything, with modules, images and the package manager `disco`
+- [Both in one file](llms-full.txt)
+
+## Optional
+
+- [Try it](./): a prompt in the browser
+- [Source code](https://github.com/nix-enthusiast/funktalk): compiler, VM and libraries
+- [Working on FunkTalk](https://raw.githubusercontent.com/nix-enthusiast/funktalk/main/docs/development.md)

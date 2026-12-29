@@ -27,6 +27,12 @@ LONGEST = 20                            # seconds that one request may wait
 MOST_READERS = 1000                     # programs that wait for a line
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript"}
 
+def texts():
+    """What programs that read websites get: name -> text. See https://llmstxt.org"""
+    short = (HERE / "llms.txt").read_text()
+    docs = {f"docs/{n}.md": (HERE.parent / f"docs/{n}.md").read_text() for n in ("tutorial", "language")}
+    return {"llms.txt": short, "llms-full.txt": "\n\n".join([short.partition("## Docs")[0].strip(), *docs.values()]), **docs}
+
 def examples():
     """examples/03-lists.funk becomes the button "Lists"."""
     return [{"name": p.stem.partition("-")[2].replace("-", " ").capitalize(), "text": p.read_text().rstrip()}
@@ -114,6 +120,8 @@ class Handler(BaseHTTPRequestHandler):
         name = "index.html" if path == "/" else path[1:]
         if name in ("index.html", "style.css", "page.js", "vm.js"):
             self.reply(200, TYPES[pathlib.Path(name).suffix], (HERE / name).read_bytes())
+        elif name.endswith((".txt", ".md")) and name in (found := texts()):
+            self.reply(200, "text/plain; charset=utf-8", found[name].encode())
         elif name == "squeak/" or name in [f"squeak/{n}" for n in SQUEAK_PAGES]:
             file = IDE / (name.partition("/")[2] or "index.html")
             self.reply(200, TYPES[file.suffix], file.read_bytes())

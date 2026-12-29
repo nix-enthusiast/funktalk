@@ -128,6 +128,7 @@ Tests: `tests/disco.sh` and `tests/modules.sh`.
 - The session is a Smalltalk image. An input is compiled into it, the VM runs it and
   saves itself, and the next input continues from there: variables, classes and
   background processes included. A program that is stopped or crashes changes nothing.
+- `website/llms.txt` tells language models how to write FunkTalk. Keep its rules true.
 - Every `website/examples/*.funk` is a button. `16-word-count.funk` would be "Word count".
 - `disco build --session` makes an image for **Import image**.
   **Export image** saves the session as one, but not the files a program wrote.

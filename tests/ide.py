@@ -145,6 +145,7 @@ import server as website
 with tempfile.TemporaryDirectory() as d:
     subprocess.run([sys.executable, ROOT / "website/static.py", d, "--no-squeak"], check=True, capture_output=True)
     files = {p.name: p.read_bytes() for p in pathlib.Path(d, "squeak").iterdir()}
+    texts = {n: pathlib.Path(d, n).read_bytes() for n in ("llms.txt", "llms-full.txt", "docs/tutorial.md", "docs/language.md")}
     # The compiler that the browser gets, with nothing around it but what is in its zip.
     alone = pathlib.Path(d, "alone")
     shutil.unpack_archive(pathlib.Path(d, "compiler.zip"), alone)
@@ -166,6 +167,8 @@ def get(path):
     return r.status, r.read()
 check("the files", sorted(files), ["desktop.wasm", "disk.js", "index.html", "info.json", "page.js", "worker.js"])
 check("both websites have the same", [n for n, text in files.items() if get("/squeak/" + n) != (200, text)], [])
+check("texts for programs that read websites", [n for n, text in texts.items() if get("/" + n) != (200, text)], [])
+check("no other texts", get("/docs/development.md")[0], 404)
 check("the page of Squeak", get("/squeak/"), (200, files["index.html"]))
 website.SQUEAK["source"] = f"http://127.0.0.1:{server.server_address[1]}/squeak/disk.js"
 check("Squeak, passed on", get("/squeak/squeak.zip"), (200, files["disk.js"]))

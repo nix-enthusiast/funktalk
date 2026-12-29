@@ -1,6 +1,6 @@
 """Do the programs in the tutorial and in the website's guide still work?
 
-In docs/tutorial.md every ```funk is followed by a ```text with what it prints. The guide
+In docs/tutorial.md and website/llms.txt every ```funk is followed by a ```text with what it prints. The guide
 does not say what comes out, so there only errors count. Examples are run too."""
 import html, pathlib, re, subprocess, sys
 
@@ -20,12 +20,13 @@ def check(name, got, want):
         failed += 1
         print(f"FAILED {name}\n--- got\n{got}--- wanted\n{want}")
 
-text = (ROOT / "docs/tutorial.md").read_text()
-blocks = re.findall(r"^```funk\n(.*?)^```\n```text\n(.*?)^```$", text, re.S | re.M)
-check("every program has its output", len(blocks), text.count("```funk"))
-for program, output in blocks:
-    line = text[:text.index(program)].count("\n") + 1
-    check(f"docs/tutorial.md:{line}", run(program), output)
+for name in ("docs/tutorial.md", "website/llms.txt"):
+    text = (ROOT / name).read_text()
+    blocks = re.findall(r"^```funk\n(.*?)^```\n```text\n(.*?)^```$", text, re.S | re.M)
+    check(f"every program in {name} has its output", len(blocks), text.count("```funk"))
+    for program, output in blocks:
+        line = text[:text.index(program)].count("\n") + 1
+        check(f"{name}:{line}", run(program), output)
 
 guide = (ROOT / "website/index.html").read_text()
 for program in re.findall(r"<pre>(.*?)</pre>", guide, re.S):

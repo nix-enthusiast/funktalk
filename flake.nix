@@ -40,6 +40,7 @@
             fileset = lib.fileset.unions [
               ./LICENSE
               ./THIRD-PARTY.md
+              ./docs
               ./ide
               ./lib
               ./tools
