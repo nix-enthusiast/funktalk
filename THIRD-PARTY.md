@@ -78,3 +78,12 @@ Squeak". It is not in this repository. Squeak shows its licenses when it starts,
   1985-1996, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 - The Bitstream Vera fonts are Copyright (c) Bitstream, Inc. They may be passed on as part
   of other software, but not sold by themselves.
+
+## GitHub's logo
+
+`website/github-mark.svg` is from <https://github.com/logos>. It marks the link to the source
+code in the corner of the website, nothing else. GitHub and its logo are trademarks of
+GitHub, Inc. The logo is not under FunkTalk's license, so GitHub's own rules apply to any
+use of it. FunkTalk is not made, supported or endorsed by GitHub.
+
+Thanks to GitHub for the logo, and for a free home for the code, the tests and the website.
