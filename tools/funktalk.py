@@ -228,6 +228,11 @@ class Parser:
         line = self.t.line
         if in_class and self.t.kind == "op" and self.t.text in BINARY:
             name = self.take().text
+        elif in_class and self.at("[") and self.peek().text == "]":
+            name = self.take().text
+            name += self.take().text
+            if self.at("="):
+                name += self.take().text
         else:
             name = self.name("a method name" if in_class else "a name")
             if in_class and self.at("=") and self.peek().text == ":":
@@ -999,6 +1004,16 @@ class Lowering:
                 self.fail(d, f"the operator {d.name} takes self and one other value")
             self.has_self = True
             sel = BINARY[d.name][1] or self.fail(d, f"{d.name} cannot be redefined")
+        elif d.name == "[]":
+            if len(params) != 1:
+                self.fail(d, f"{d.name} takes one value as index/key, and self before them if it is for objects")
+            self.has_self = True 
+            sel = "at:"
+        elif d.name == "[]=":
+            if len(params) != 2:
+                self.fail(d, f"{d.name} takes an index/key value, a value to be assigned against it, and self before them if it is for objects")
+            self.has_self = True 
+            sel = "at:put:"
         elif d.name.endswith("="):
             if len(params) not in (1, 2):
                 self.fail(d, f"{d.name} takes the old and the new value, and self before them if it is for objects")
