@@ -63,6 +63,7 @@ is "own names" "=> 3" "$(typed $'load: { x | x + 1 }\nsave = 2\nload(save)' 2>&1
 echo 'Main: { load("me.image").run() }' > c/src/main.funk; (cd c && "$root/bin/disco" build 2> /dev/null); cp c/target/c.image me.image
 got=$(funk me.image 2>&1); [[ $got == *"too many images inside each other"* ]]; is "image that runs itself" 0 $?
 got=$(wasmtime run --dir . --dir c/target::/app c/target/funktalk.wasm /app/c.image 2>&1); [[ $got == *"only funk, disco and the website"* ]]; is "without funk" 0 $?
+echo 'Main: { f = { n | n == 0 ? 0 ! 1 + f(n - 1) }; print(f(3000)) }' > deep.funk; is "deep recursion prints nothing else" "3000" "$(funk deep.funk 2>&1)"
 head -c 100000 /dev/zero > zero.image; is "not an image" "funk: zero.image is not a FunkTalk image" "$(funk zero.image 2>&1)"
 is "no file" "funk: x.funk: No such file or directory" "$(funk x.funk 2>&1)"
 is "unknown option" "funk: unknown option --x, see funk --help" "$(funk --x 2>&1)"

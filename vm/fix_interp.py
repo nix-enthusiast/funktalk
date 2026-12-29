@@ -48,6 +48,12 @@ replace("fixed heap", r"(\t+)/\* Answer false if space is low \*/",
 
 {m[0]}""", 1)
 
+# SpurMemoryManager>>scavengingGCTenuringIf:
+# Deep recursion takes contexts from the reserve in eden, which is what it is for. The VM
+# then prints three numbers for its developers into the output of the program.
+replace("quiet reserve", r"if \(!\(asserta\((?=[^\n]*interpreterAllocationReserveBytes\(\)[^\n]*\{\s*/\* begin tab)",
+        "if (0 && !(asserta(", 1)
+
 # StackInterpreter>>checkForInterrupts and friends
 # Stand in for the heartbeat thread. The interpreter already compares with the
 # stack limit at every call and every backward jump, so count those, and look at

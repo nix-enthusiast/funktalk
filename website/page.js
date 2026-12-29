@@ -361,8 +361,9 @@ try {
     const button = document.createElement("button");
     button.textContent = name;
     button.onclick = () => { if (!asking) put(text); };
-    $("examples").append(button);
+    $("buttons").append(button);
   }
+  $("workspace").style.setProperty("--more", Math.ceil(info.examples.length / 16) - 1);
   if (info.logo) {
     const logo = new Image();
     logo.src = "github-mark.svg";
