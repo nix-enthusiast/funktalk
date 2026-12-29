@@ -30,4 +30,5 @@ jobs:
             vm/build.sh small.wasm
             bin/funk tests/lang.funk
             bin/funk tests/objects.funk
+            bin/funk tests/ranges.funk
             bin/funk tests/tests.st'

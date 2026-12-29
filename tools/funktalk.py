@@ -7,7 +7,7 @@
 Blocks are { params | statements } and evaluate to their last expression.
 `return` leaves the enclosing method or function. See docs/language.md.
 """
-import copy, difflib, re
+import copy, difflib, pathlib, re
 from stkc import CompileError, Node, has_real_block
 import modules
 
@@ -17,7 +17,7 @@ TOKEN = re.compile(r'''
   | (?P<int>0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*)
   | (?P<string>"(?:[^"\\\n]|\\.)*")
   | (?P<ident>[A-Za-z_]\w*)
-  | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|<-|->|<=|>=|==|!=|//|[-+*/%^<>=?!&|.,:;(){}\[\]])
+  | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|<-|->|<=|>=|==|!=|//|\.\.|[-+*/%^<>=?!&|.,:;(){}\[\]])
 ''', re.X)
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", '"': '"', "\\": "\\", "e": "\x1b"}
 WORDS = {"and", "or", "xor", "not", "is", "return", "class", "true", "false", "nil", "self", "super"}
@@ -31,13 +31,19 @@ BINARY = {"or": (30, None), "xor": (35, "xor:"), "and": (40, None),
           "*": (70, "*"), "/": (70, "/"), "//": (70, "//"), "%": (70, "\\\\"),
           "^": (90, "raisedTo:")}
 UPDATES = {op + "=": op for op in ("+", "-", "*", "/", "//", "%", "^", "<<", ">>")}
-NOT, NEGATE, CHOICE = 45, 80, 20
+NOT, NEGATE, CHOICE, RANGE = 45, 80, 20, 52
 CONTINUES = {".", "?", "!", "and", "or", "xor"}     # may start a continuation line
 # How many arguments they take. None is any number, given to them as a list.
 BUILTINS = {"print": None, "printf": None, "eprint": None, "format": None, "input": None,
             "error": 1, "read": 1, "write": 2, "append": 2, "sleep": 1, "include": 1, "help": 1,
             "load": 1, "save": 1}
 OPTIONAL = {"help", "load", "save"}      # a program may use these names for itself
+
+# Classes that belong to FunkTalk. The rest of what is in the image is Smalltalk's own, and
+# a program may have a Time or a Point itself. Such a class gets another global name.
+PRELUDE = pathlib.Path(__file__).parent.parent / "lib/funk/prelude.st"
+LANGUAGE = {"Main", "Error", "Exception", "System"} | {a or b for a, b in re.findall(r"^(?:(\w+) extend|\w+ subclass: (\w+)) \[", PRELUDE.read_text(), re.M)}
+MINE = modules.PREFIX + "* "
 
 class Tok:
     def __init__(self, kind, text, line, nl):
@@ -293,6 +299,8 @@ class Parser:
             e = Node("lit", line, value=-v.value) if number else Node("unary", line, sel="negated", value=v)
         elif self.accept("<-"):
             e = Node("receive", line, source=self.expr(NEGATE))
+        elif self.at(".."):
+            e = self.range(None)
         else:
             e = self.postfix(self.primary())
         while not self.ended():
@@ -321,6 +329,10 @@ class Parser:
                     e = Node("try", line, first=e, steps=[], handler=None)
                 e.error = self.error_kind()
                 e.handler = self.expr(CHOICE + 1)
+            elif op == ".." and self.t.kind == "op" and RANGE > level:
+                if e.kind == "range":
+                    self.fail("a range has one '..'. The step goes after a colon: 1..10:2")
+                e = self.range(e)
             elif self.t.kind in ("op", "ident") and op in BINARY and BINARY[op][0] > level:
                 self.take()
                 power = BINARY[op][0]
@@ -330,6 +342,16 @@ class Parser:
             else:
                 break
         return e
+
+    def range(self, start):
+        """a..b, a.., ..b and .., each with :step or without"""
+        line, end, step = self.expect("..").line, None, None
+        if not self.ended() and not self.at(")", "]", "}", ",", ";", ":", "?", "!", "->", "&", "==", "!=", "is", "and", "or"):
+            end = self.expr(RANGE)
+        if self.at(":") and not self.ended():
+            self.take()
+            step = self.expr(RANGE)
+        return Node("range", line, start=start, end=end, step=step)
 
     def error_kind(self):
         """The name in  ! FileError { e | ... }  or  ! geo.TooBig { e | ... }"""
@@ -487,6 +509,7 @@ class Lowering:
         self.modules, self.module = registry or modules.Modules(self), module
         self.home = module.global_name if module else "Main"
         self.path, self.fields, self.cls, self.doc = "", [], None, ""
+        self.hidden = set(img.named) - LANGUAGE
         self.common = {s.data.decode() for s in img.methods(img.named["Object"])}
         for path, defs in program:
             self.define(path, defs)
@@ -650,11 +673,15 @@ class Lowering:
     # -- classes
 
     def global_name(self, cls):
-        return f"{self.home} {cls}" if self.module else cls
+        return f"{self.home} {cls}" if self.module else MINE + cls if cls in self.hidden else cls
 
     def known(self, x):
         """Is x a class of the library?"""
         return x in self.img.named and (not self.module or not self.modules.visible or x in self.modules.visible)
+
+    def actual(self, x):
+        """The global name of a class that is in the image already."""
+        return MINE + x if not self.module and MINE + x in self.img.named else x
 
     def find_class(self, text, line):
         """(global name, its Lowering, its definition), the last two only if it is being compiled."""
@@ -669,7 +696,7 @@ class Lowering:
             if ref and ref.kind == "class":
                 front = getattr(ref.module, "front", None)
                 return ref.global_name, front, front and front.classes[ref.name]
-        return (first, None, None) if not rest and self.known(first) else None
+        return (self.actual(first), None, None) if not rest and self.known(first) else None
 
     def fail(self, n, msg):
         raise CompileError(f"{self.path}:{n.line}: {msg}")
@@ -924,7 +951,7 @@ class Lowering:
         if x in self.classes:
             return name(l, self.global_name(x))
         if self.known(x):
-            return name(l, x)
+            return name(l, self.actual(x))
         if x in self.functions or x in BUILTINS:        # a function used as a value
             count = len(self.functions[x].block.params) if x in self.functions else BUILTINS[x] or 1
             ps = [f"a{i}" for i in range(count)]
@@ -1137,6 +1164,11 @@ class Lowering:
             return send(n.line, name(n.line, ref.module.global_name), n.name)
         return send(n.line, self.expr(n.rcvr, scope), n.name)
 
+    def x_range(self, n, scope):
+        l = n.line
+        return send(l, name(l, "Range"), "start:end:step:", *(
+            self.expr(x, scope) if x else lit(l, None) for x in (n.start, n.end, n.step)))
+
     def x_index(self, n, scope):
         return send(n.line, self.expr(n.rcvr, scope), "at:", self.expr(n.index, scope))
 
@@ -1175,6 +1207,9 @@ class Lowering:
                 and r.kind == "call" and r.name == "to" and len(r.args) == 1:
             start, stop = self.expr(r.rcvr, scope), self.expr(r.args[0], scope)
             return send(l, start, "to:do:", stop, self.block(n.args[0], scope))
+        if n.name == "for" and len(n.args) == 1 and n.args[0].kind == "block" and len(n.args[0].params) == 1 \
+                and r.kind == "range" and r.end and not r.step and r.start and r.start.kind == "lit" and type(r.start.value) is int:
+            return send(l, self.expr(r.start, scope), "to:do:", self.expr(r.end, scope), self.block(n.args[0], scope))
         rcvr = self.expr(n.rcvr, scope)
         args = [self.expr(a, scope) for a in n.args]
         if n.labels and n.labels[0]:
@@ -1196,6 +1231,7 @@ class Session(Lowering):
         super().__init__(img, [], {}, modules.Modules(self, files, base_classes))
         self.modules.documented = True
         self.base_classes = base_classes
+        self.hidden = set(base_classes) - LANGUAGE
         self.main = img.meta(img.named["Main"])
         for sel in img.methods(self.main):
             sel = sel.data.decode()
@@ -1214,7 +1250,7 @@ class Session(Lowering):
         defs, stmts = Parser(text, path).session()
         self.path = path
         for d in defs:
-            if d.kind == "class" and d.name in self.base_classes:
+            if d.kind == "class" and d.name in self.base_classes and d.name not in self.hidden:
                 raise CompileError(f"{path}:{d.line}: {d.name} belongs to the library, pick another name")
             if self.variables.find(d.name):
                 raise CompileError(f"{path}:{d.line}: {d.name} is already a variable")
@@ -1263,7 +1299,7 @@ class Session(Lowering):
             self.modules.found["std"].whole()
         units = modules.parents_first(units + self.modules.units())
         for d in classes:                       # a new version replaces the old one
-            self.img.named.pop(d.name, None)
+            self.img.named.pop(self.global_name(d.name), None)
         units.append((path, Node("extend", line, name="Main", ivars=[], cvars=[], methods=methods)))
         return units, included + [d.name for d in defs if d is not main]
 

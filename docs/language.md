@@ -161,8 +161,28 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
     list.for({ x | print(x) })
     list.filter({ x | x > 1 }).map({ x | x * x }).reduce(0, { a, b | a + b })
     { n > 0 }.while({ n -= 1 })
-    1.to(10).for({ i | print(i) })
+    (1..10).for({ i | print(i) })
     3.times({ print("hi") })
+
+A range goes from one end to the other, both included:
+
+    1..10     1..10:2     10..1:-1     # with a step
+    5..       ..5         ..           # no end, or from 1
+    list[2..4]     list[3..]     "hello"[..:-1]
+    (1..10).map({ i | i * i })     (1..).take(5)     (1..9:2).has(4)
+
+A range without an end works with `for`, `has` and `take`. Every class that has `+` and
+`<=` can be an end. Add `first`, where `..x` starts, and `step`, for when none is given:
+
+    class Time {
+      init: { self, time | self.time = time }
+      number: { self | self.time }
+      +: { self, seconds | Time.init(self.time + seconds) }
+      <=: { self, other | self.time <= other.time }
+      first: { Time.init(0) }
+      step: { 1 }
+    }
+    (Time.init(60)..Time.init(360):60).for({ t | printf("%d ", t) })
 
 Lists also have `size contains any all join reversed sorted remove`. Texts have
 `upper lower split lines number size contains reversed`. `help([])` and

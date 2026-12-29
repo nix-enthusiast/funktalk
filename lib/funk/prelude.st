@@ -412,6 +412,120 @@ SequenceableCollection extend [
         ^ array asList
     ]
 ]
+"a..b, a.., ..b, each with :step or without. What is left out is nil. It only knows its
+ends: each loop counts for itself. Anything that has + and <= can be an end. Its class
+says where ..b starts with a method first, and what the usual step is with step."
+Collection subclass: Range [
+    | start end step |
+    Range class >> start: a end: b step: c [ ^ self new start: a end: b step: c; yourself ]
+    Range class >> init: a _: b _: c [ ^ self start: a end: b step: c ]
+    start: a end: b step: c [
+        c = 0 ifTrue: [^ Bug signal: 'the step of a range cannot be 0'].
+        start := a. end := b. step := c
+    ]
+    start [ ^ start ]
+    end [ ^ end ]
+    step [ ^ step ]
+    from [
+        start isNil ifFalse: [^ start].
+        (end isNil or: [end isKindOf: Number]) ifTrue: [^ 1].
+        (end respondsTo: #first) ifTrue: [^ end first].
+        ^ Bug new receiver: self; signal: 'where does ' , self text , ' start? ' , end kindText , ' has no method first'
+    ]
+    by: item [
+        step isNil ifFalse: [^ step].
+        (item isKindOf: Number) ifTrue: [^ 1].
+        (item respondsTo: #step) ifTrue: [^ item step].
+        ^ Bug new receiver: self; signal: self text , ' needs a step, a..b:step, or ' , item kindText , ' a method step'
+    ]
+    isDown [ ^ (step isKindOf: Number) and: [step < 0] ]
+    is: item inside: down [ ^ end isNil or: [down ifTrue: [end <= item] ifFalse: [item <= end]] ]
+    for: aBlock [
+        | first item by down count |
+        first := item := self from.
+        by := self by: item.
+        down := self isDown.
+        ((by isKindOf: Float) and: [item isKindOf: Number]) ifTrue: [       "adding again and again would drift"
+            count := 0.
+            [self is: item inside: down] whileTrue: [
+                aBlock value: item.
+                count := count + 1.
+                item := first + (count * by)].
+            ^ nil].
+        [self is: item inside: down] whileTrue: [
+            aBlock value: item.
+            item := item + by].
+        ^ nil
+    ]
+    do: aBlock [
+        end isNil ifTrue: [
+            ^ Bug new receiver: self; signal: self text , ' never ends. Loop with for, or use take(n)'].
+        ^ self for: aBlock
+    ]
+    take: count [
+        | list |
+        list := OrderedCollection new.
+        count < 1 ifTrue: [^ list].
+        self for: [:each |
+            list add: each.
+            list size >= count ifTrue: [^ list]].
+        ^ list
+    ]
+    size [
+        | count |
+        count := 0.
+        self do: [:each | count := count + 1].
+        ^ count
+    ]
+    at: index [
+        | list |
+        (index isInteger and: [index >= 1]) ifFalse: [^ self noItem: index].
+        list := self take: index.
+        list size < index ifTrue: [^ self noItem: index].
+        ^ list at: index
+    ]
+    "Stops when it is past the thing, so this also works on a range without an end."
+    contains: thing [
+        | down |
+        down := self isDown.
+        ((self from isKindOf: Number) and: [(thing isKindOf: Number) not]) ifTrue: [^ false].
+        (self is: thing inside: down) ifFalse: [^ false].
+        ((self from isInteger and: [thing isInteger]) and: [(self by: thing) isInteger]) ifTrue: [
+            (down ifTrue: [thing <= self from] ifFalse: [self from <= thing]) ifFalse: [^ false].
+            ^ (thing - self from) \\ (self by: thing) = 0].
+        self for: [:each |
+            (down ifTrue: [each <= thing] ifFalse: [thing <= each]) ifTrue: [
+                ^ down ifTrue: [thing <= each] ifFalse: [each <= thing]]].
+        ^ false
+    ]
+    reversed [ ^ self asList reversed ]
+    = other [
+        ^ other class == Range and: [start = other start and: [end = other end and: [step = other step]]]
+    ]
+    hash [ ^ start hash bitXor: end hash ]
+    text [
+        ^ (start isNil ifTrue: [''] ifFalse: [start repr]) , '..' , (end isNil ifTrue: [''] ifFalse: [end repr]) ,
+            (step isNil ifTrue: [''] ifFalse: [':' , step repr])
+    ]
+    "list[2..4]. Here an open end is the end of the list."
+    partOf: aCollection [
+        | whole list down |
+        down := self isDown.
+        whole := Range
+            start: (start isNil ifTrue: [down ifTrue: [aCollection size] ifFalse: [1]] ifFalse: [start])
+            end: (end isNil ifTrue: [down ifTrue: [1] ifFalse: [aCollection size]] ifFalse: [end])
+            step: step.
+        list := whole map: [:each | aCollection at: each].
+        (aCollection isKindOf: String) ifFalse: [^ list].
+        whole := String new: list size.
+        1 to: list size do: [:i | whole at: i put: (list at: i)].
+        ^ whole
+    ]
+]
+Collection extend [
+    has: thing [ ^ self contains: thing ]
+]
+
 Collection extend [
     errorEmptyCollection [ ^ IndexError new receiver: self; signal: 'nothing there, the size is 0' ]
     remove: thing [
@@ -421,7 +535,8 @@ Collection extend [
 ]
 OrderedCollection extend [
     at: index [
-        (index isInteger and: [index >= 1 and: [index <= self size]]) ifFalse: [^ self noItem: index].
+        (index isInteger and: [index >= 1 and: [index <= self size]]) ifFalse: [
+            ^ index class == Range ifTrue: [index partOf: self] ifFalse: [self noItem: index]].
         ^ array at: firstIndex + index - 1
     ]
     at: index put: value [
@@ -478,6 +593,10 @@ Dictionary extend [
 ]
 
 String extend [
+    at: index [
+        <primitive: 63>
+        ^ index class == Range ifTrue: [index partOf: self] ifFalse: [self noItem: index]
+    ]
     text [ ^ self ]
     repr [ ^ '"' , self , '"' ]
     + other [ ^ self , other text ]

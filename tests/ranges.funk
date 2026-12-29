@@ -1,0 +1,58 @@
+# Self-checking tests for ranges: funk tests/ranges.funk
+
+class Score {
+  init: { self | self.good = 0; self.bad = 0 }
+  check: { self, name, actual, expected |
+    actual == expected ? { self.good += 1 } ! {
+      self.bad += 1
+      printf("FAIL %s: got %q, wanted %q\n", name, actual, expected)
+    }
+  }
+}
+
+class Time {
+  SEC: { 1 }
+  MIN: { 60 }
+  init: { self, time | self.time = time >= 0 ? time ! { error("Negative time?") } }
+  number: { self | self.time }
+  +: { self, s | Time.init(self.time + s) }
+  <=: { self, o | self.time <= o.time }
+  first: { Time.init(0) }
+  step: { Self.SEC }
+}
+
+numbers: { range | list = []; range.for({ t | list.add(format("%d", t)) }); list.join(" ") }
+firsts: { range, n | range.take(n).map({ t | format("%d", t) }).join(" ") }
+until: { range, limit | range.for({ i | i * i > limit ? { return i } }) }
+
+Main: {
+  s = Score.init()
+  s.check("both ends", (1..5).asList, [1, 2, 3, 4, 5])
+  s.check("step", [(1..9:2).asList, (1..8:3).asList, (10..1:-3).asList], [[1, 3, 5, 7, 9], [1, 4, 7], [10, 7, 4, 1]])
+  s.check("empty", [(5..1).asList, (1..0).size, (1..5:-1).asList], [[], 0, []])
+  s.check("floats do not drift", (0..1:0.1).asList[11], 1.0)
+  s.check("open ends", [(..3).asList, (4..).take(3), (..).take(2), (..:7).take(3)], [[1, 2, 3], [4, 5, 6], [1, 2], [1, 8, 15]])
+  s.check("return out of an endless one", until(1.., 50), 8)
+  s.check("precedence", [(a = 2), (a + 1..a * 3).asList, 1..3 == 1..3, 1..3 == 1..4], [2, [3, 4, 5, 6], true, false])
+  s.check("like other collections", [(1..10).sum, (1..3).map({ i | i * i }), (1..4).reversed, (1..9)[3], (1..4).filter({ i | i > 2 })],
+    [55, [1, 4, 9], [4, 3, 2, 1], 3, [3, 4]])
+  s.check("has", [(1..9:2).has(5), (1..9:2).has(4), (1..9).has(10), (5..).has(1000000000), (9..1:-2).has(3), (1..3).has("a")],
+    [true, false, false, true, true, false])
+  s.check("text", format("%s %s %s %s", 1..3, 1.., ..3, 1..9:2), "1..3 1.. ..3 1..9:2")
+  r = 1..3; pairs = []
+  r.for({ a | r.for({ b | a < b ? { pairs.add([a, b]) } }) })
+  s.check("a range inside itself", pairs, [[1, 2], [1, 3], [2, 3]])
+
+  l = [10, 20, 30, 40, 50]
+  s.check("part of a list", [l[2..4], l[..2], l[4..], l[1..5:2], l[..:-1], l[6..]], [[20, 30, 40], [10, 20], [40, 50], [10, 30, 50], [50, 40, 30, 20, 10], []])
+  s.check("part of a text", ["hello"[2..4], "hello"[..:-1], "hello"[1..1]], ["ell", "olleh", "h"])
+  s.check("part that is not there", { l[4..9] } ! IndexError { "no" }, "no")
+
+  x = Time.init(60); y = Time.init(360)
+  s.check("own class", numbers(x..y:Time.MIN), "60 120 180 240 300 360")
+  s.check("own first and step", numbers(..Time.init(5)), "0 1 2 3 4 5")
+  s.check("own class without an end", firsts(Time.init(20).., 4), "20 21 22 23")
+  s.check("own class has", [(x..y:60).has(Time.init(120)), (x..y:60).has(Time.init(7)), (x..y:60).has(Time.init(70)), (x..:60).has(Time.init(6000))], [true, false, false, true])
+  print(s.good, "passed,", s.bad, "failed")
+  s.bad > 0 ? { System.exit(1) }
+}
