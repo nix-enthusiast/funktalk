@@ -106,7 +106,7 @@ disco add json --git https://example.com/json --tag v1.2.0
 - [A tour](docs/tutorial.md), the place to start
 - [The language](docs/language.md), with modules, projects and `disco`
 - [Working on FunkTalk](docs/development.md), and [on its VM with VMMaker](vmmaker/README.md)
-- [`examples/`](examples) and the standard library in [`lib/std/`](lib/std)
+- [`examples/`](examples), with some problems from LeetCode, and the standard library in [`lib/std/`](lib/std)
 
 ## How it works
 

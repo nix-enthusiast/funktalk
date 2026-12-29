@@ -1,0 +1,16 @@
+# 1. Two Sum: which two numbers add up to the target? Answers their places, from 1.
+# One walk is enough if a map knows where each number was.
+
+two_sum: { nums, target |
+  seen = [:]
+  [n in nums, i in 1.. | (n, i)].for({ n, i |
+    seen.has(target - n) ? { return (seen[target - n], i) }
+    seen[n] = i
+  })
+}
+
+Main: {
+  print(two_sum([2, 7, 11, 15], 9))     # (1, 2)
+  print(two_sum([3, 2, 4], 6))          # (2, 3)
+  print(two_sum([1, 2], 100))           # nil
+}

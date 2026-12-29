@@ -1,0 +1,20 @@
+# 20. Valid Parentheses: is every bracket closed by its own kind, in the right order?
+# The last one that opened has to close first, so a list is used as a stack.
+
+pairs: { [")": "(", "]": "[", "}": "{"] }
+
+valid: { text |
+  open = []
+  text.for({ c |
+    pairs().has(c)
+      ? { open.isEmpty or open.removeLast() != pairs()[c] ? { return false } }
+      ! { open.add(c) }
+  })
+  open.isEmpty
+}
+
+Main: {
+  print(valid("{[()]}[]"))              # true
+  print(valid("([)]"))                  # false
+  print(valid("(("))                    # false
+}

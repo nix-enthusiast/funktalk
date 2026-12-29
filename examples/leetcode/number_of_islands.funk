@@ -1,0 +1,30 @@
+# 200. Number of Islands: how many groups of 1 are on the map? Up, down, left and right count
+# as connected.
+# Visit each piece of land once, and sink the whole island it belongs to. A place is a tuple.
+
+sink: { land, x, y |
+  land.has((x, y)) ? {
+    land.remove((x, y))
+    [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)].for({ x, y | sink(land, x, y) })
+  }
+}
+
+islands: { rows |
+  land = [:]
+  [row in rows, y in 1.. | (row, y)].for({ row, y |
+    [c in row, x in 1.. | (c, x)].for({ c, x | c == "1" ? { land[(x, y)] = true } })
+  })
+  count = 0
+  { $land > 0 }.while({
+    count += 1
+    (x, y) = land.keys.first
+    sink(land, x, y)
+  })
+  count
+}
+
+Main: {
+  print(islands(["11000", "11000", "00100", "00011"]))     # 3
+  print(islands(["111", "010", "111"]))                    # 1
+  print(islands(["000"]))                                  # 0
+}

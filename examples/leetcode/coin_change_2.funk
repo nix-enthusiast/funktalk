@@ -1,0 +1,15 @@
+# 518. Coin Change II: in how many ways can coins make an amount?
+# Either use one more of this coin, or go on to the next kind.
+
+change: { amount, coins |
+  ways = { left, i |
+    left == 0 ? 1 ! (left < 0 or i > $coins ? 0 ! ways(left - coins[i], i) + ways(left, i + 1))
+  }.remember()
+  ways(amount, 1)
+}
+
+Main: {
+  print(change(5, [1, 2, 5]))           # 4
+  print(change(3, [2]))                 # 0
+  print(change(100, [1, 5, 10, 25]))    # 242
+}

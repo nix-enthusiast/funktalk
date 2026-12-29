@@ -1,0 +1,15 @@
+# 49. Group Anagrams: put words with the same letters together.
+# Such words are equal once their letters are sorted, so that is the key.
+
+group: { words |
+  groups = [:]
+  words.for({ word |
+    key = word.letters.sorted.join("")
+    groups.has(key) ? groups[key].add(word) ! { groups[key] = [word] }
+  })
+  groups.values
+}
+
+Main: {
+  print(group(["eat", "tea", "tan", "ate", "nat", "bat"]))     # [["eat", "tea", "ate"], ["tan", "nat"], ["bat"]]
+}

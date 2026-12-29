@@ -1,0 +1,21 @@
+# 3. Longest Substring Without Repeating Characters: how long is the longest piece of a
+# text in which no letter comes twice?
+# If a letter was already in the piece, the piece now starts after that place.
+
+longest: { text |
+  last = [:]
+  (start, best) = (1, 0)
+  [c in text, i in 1.. | (c, i)].for({ c, i |
+    last.has(c) and last[c] >= start ? { start = last[c] + 1 }
+    last[c] = i
+    best = best.max(i - start + 1)
+  })
+  best
+}
+
+Main: {
+  print(longest("abcabcbb"))            # 3
+  print(longest("bbbbb"))               # 1
+  print(longest("pwwkew"))              # 3
+  print(longest("❤️🙌🏻❤️"))               # 2
+}

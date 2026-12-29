@@ -1,7 +1,7 @@
 """Do the programs in the tutorial and in the website's guide still work?
 
 In docs/tutorial.md and website/llms.txt every ```funk is followed by a ```text with what it prints. The guide
-does not say what comes out, so there only errors count. Examples are run too."""
+does not say what comes out, so there only errors count. In examples/leetcode the comment after each print is what it prints."""
 import html, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).parent.parent
@@ -32,5 +32,9 @@ guide = (ROOT / "website/index.html").read_text()
 for program in re.findall(r"<pre>(.*?)</pre>", guide, re.S):
     out = run(html.unescape(program))
     check("website/index.html: " + program.splitlines()[0], re.findall(r"^(?:line .*|.*[Ee]xpected .*|.*unknown .*|\w*(?:Error|Bug): .*)$", out, re.M), [])
+
+for file in sorted((ROOT / "examples/leetcode").glob("*.funk")):
+    r = subprocess.run([ROOT / "bin/funk", file], capture_output=True, text=True, timeout=60)
+    check(f"examples/leetcode/{file.name}", r.stdout + r.stderr, "".join(w + "\n" for w in re.findall(r"^  print\(.*\) +# (.*)$", file.read_text(), re.M)))
 print(f"{passed} passed, {failed} failed")
 sys.exit(failed > 0)

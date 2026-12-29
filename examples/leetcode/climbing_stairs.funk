@@ -1,0 +1,9 @@
+# 70. Climbing Stairs: with one or two steps at a time, how many ways lead to the top?
+# The last move was from one or from two below. remember() keeps that from taking forever.
+
+Main: {
+  climb = { n | n < 3 ? n ! climb(n - 1) + climb(n - 2) }.remember()
+
+  print(climb(3))                       # 3
+  print(climb(45))                      # 1836311903
+}
