@@ -190,6 +190,19 @@ Name a method like the operator: `+: { self, other | ... }`. These work: `+ - * 
 != < > <= >= << >>`. `a += b` uses your `+`. `!=` follows from `==`. One of `<` `>` `<=` `>=`
 is enough, the other three follow from it, and then `sorted` works too.
 
+`[]` and `[]=` are what `grid[place]` and `grid[place] = value` do. The place can be anything:
+
+    class Grid {
+      init: { self | self.cells = [:] }
+      []: { self, place | self.cells[place] !> 0 }
+      []=: { self, place, value | self.cells[place] = value }
+    }
+    grid = Grid.init()
+    grid[(2, 3)] = 10
+    grid[(2, 3)] += 5
+
+A range arrives as a range, so `[]: { self, where | self.list[where] }` also does slices.
+
 ### Open classes
 
 `class Foo is Open` lets every object get fields of its own while the program runs:
@@ -531,4 +544,4 @@ Every method of the image is available. Extra arguments get labels:
 
 ## Not there yet
 
-Networking, `[]` for your own classes, timeouts for `<-`, a registry of libraries.
+Networking, timeouts for `<-`, a registry of libraries.

@@ -349,6 +349,23 @@ print()
 300 310 320
 ```
 
+`[]` reads a place and `[]=` writes one. What a place is, you decide:
+
+```funk
+class Grid {
+  init: { self | self.cells = [:] }
+  []: { self, place | self.cells[place] !> 0 }
+  []=: { self, place, value | self.cells[place] = value }
+}
+grid = Grid.init()
+grid[(2, 3)] = 10
+grid[(2, 3)] += 5
+print(grid[(1, 1)], grid[(2, 3)])
+```
+```text
+0 15
+```
+
 ## 14. Open classes
 
 Objects of an ordinary class have the fields that the class mentions, so a misspelled name

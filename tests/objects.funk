@@ -222,6 +222,17 @@ class Spot {
   turn: { self | (self.x, self.y) = (self.y, self.x); self }
 }
 
+class Grid {
+  init: { self | self.cells = [:] }
+  []: { self, place | self.cells[place] !> 0 }
+  []=: { self, place, value | self.cells[place] = value }
+}
+class Loud is Grid {
+  []: { self, super, place | "at " + place + ": " + super[place] }
+  []=: { self, super, place, value | super[place] = value * 10; super[place] += 1 }
+}
+class Double { []: { i | i * 2 } }
+
 Main: {
   s = Score.init()
   test_names(s)
@@ -236,6 +247,13 @@ Main: {
   s.check("sorted by it", [Weight.init(3), Weight.init(1), Weight.init(2)].sorted.map({ w | w.n }), [1, 2, 3])
   p = Spot.init((3, 4))
   s.check("fields from a tuple", [p.x, p.y, p.turn().x, p.y, Spot.fields.keys], [3, 4, 4, 3, ["x", "y"]])
+  g = Grid.init()
+  g[(2, 3)] = 10; g[(2, 3)] += 5; (g[1], g["x"]) = (7, 8)
+  s.check("own []", [g[(2, 3)], g[1], g["x"], g[nil], (g[9] = 4), Double.init()[21]], [15, 7, 8, 0, 4, 42])
+  g = Loud.init(); g[1] = 2
+  s.check("[] of the superclass", g[1], "at 1: 21")
+  s.check("no []", [{ Double.init()[1] = 2 } !> Bug { e | e.text }, { p["x"] } !> Bug { e | e.text }, { 5[1] } !> Bug { e | e.text }],
+    ["Double has no []", "Spot has no []", "SmallInteger has no []"])
   print(s.good, "passed,", s.bad, "failed")
   s.bad > 0 ? { System.exit(1) }
 }

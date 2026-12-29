@@ -59,7 +59,7 @@ Rules that are easy to get wrong:
 - Processes: `{ me | x <- me; x * 2 -> me } & worker`, then `5 -> worker` and `answer <- worker`.
 - Operators are methods: `+: { self, other | ... }`. One of `<` `>` `<=` `>=` gives the other three.
 - `{ x | ... }.remember()` calculates each answer only once.
-- A class of your own cannot define `[]` yet.
+- `[]: { self, place | ... }` and `[]=: { self, place, value | ... }` define indexing for a class.
 
 ## Docs
 

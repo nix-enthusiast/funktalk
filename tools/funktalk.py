@@ -1259,7 +1259,8 @@ class Lowering:
                 self.assign(n, t.name, None, scope)     # this block may call itself too
             return self.assign(n, t.name, self.expr(n.value, scope), scope)
         if t.kind == "index":
-            return send(l, self.expr(t.rcvr, scope), "_at:put:", self.expr(t.index, scope), self.expr(n.value, scope))
+            rcvr = self.expr(t.rcvr, scope)
+            return send(l, rcvr, letters(rcvr, "at:put:"), self.expr(t.index, scope), self.expr(n.value, scope))
         if t.rcvr.kind == "self":
             self.x_self(t.rcvr, scope)
             if t.name not in self.fields:
@@ -1343,7 +1344,8 @@ class Lowering:
             self.expr(x, scope) if x else lit(l, None) for x in (n.start, n.end, n.step)))
 
     def x_index(self, n, scope):
-        return send(n.line, self.expr(n.rcvr, scope), "_at:", self.expr(n.index, scope))
+        rcvr = self.expr(n.rcvr, scope)
+        return send(n.line, rcvr, letters(rcvr, "at:"), self.expr(n.index, scope))
 
     def x_apply(self, n, scope):
         f, l = n.func, n.line

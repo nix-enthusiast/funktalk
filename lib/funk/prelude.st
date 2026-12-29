@@ -187,8 +187,19 @@ Object extend [
         ^ Bug new receiver: self; signal: 'cannot compare ' , aString repr , ' with ' , self repr
     ]
     errorSubscriptBounds: index [ ^ self noItem: index ]
-    errorNonIntegerIndex [ ^ Bug new receiver: self; signal: 'an index must be a whole number' ]
+    errorNonIntegerIndex [
+        (self isKindOf: Collection) ifFalse: [^ self noIndexing].
+        ^ Bug new receiver: self; signal: 'an index must be a whole number'
+    ]
+    at: index put: value [
+        <primitive: 61>
+        (self isKindOf: Collection) ifFalse: [^ self noIndexing].
+        (index isInteger and: [index between: 1 and: self size]) ifFalse: [^ self noItem: index].
+        ^ Bug new receiver: self; signal: value repr , ' cannot be stored here'
+    ]
+    noIndexing [ ^ Bug new receiver: self; signal: self kindText , ' has no []' ]
     noItem: index [
+        (self isKindOf: Collection) ifFalse: [^ self noIndexing].
         index isInteger ifFalse: [
             ^ Bug new receiver: self; signal: 'an index must be a whole number, not ' , index repr].
         ^ IndexError new receiver: self; signal:
