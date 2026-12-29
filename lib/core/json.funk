@@ -195,7 +195,7 @@ class Reader {
 
 ## Collects the pieces of the text in a list.
 class Writer {
-  init: { self, indent | self.indent = indent; self.out = []; self.depth = 0 }
+  init: { self, indent | self.indent = indent; self.out = []; self.depth = 0; self.level = 0 }
   all: { self, value | self.put(value); self.out.join("") }
 
   put: { self, value |
@@ -224,6 +224,7 @@ class Writer {
 
   list: { self, value |
     self.out.add("[")
+    self.level += 1
     first = true
     value.for({ x | self.next(first); first = false; self.put(x) })
     self.close("]", first)
@@ -231,6 +232,7 @@ class Writer {
 
   map: { self, value |
     self.out.add("{")
+    self.level += 1
     first = true
     value.for({ key, x |
       self.next(first)
@@ -242,9 +244,9 @@ class Writer {
     self.close("}", first)
   }
 
-  next: { self, first | first ? nil ! { self.out.add(",") }; self.line(self.depth) }
-  close: { self, bracket, empty | empty ? nil ! { self.line(self.depth - 1) }; self.out.add(bracket) }
-  line: { self, depth | self.indent == nil ? nil ! { self.out.add("\n"); depth.times({ self.out.add(self.indent) }) } }
+  next: { self, first | first ? nil ! { self.out.add(",") }; self.line() }
+  close: { self, bracket, empty | self.level -= 1; empty ? nil ! { self.line() }; self.out.add(bracket) }
+  line: { self | self.indent == nil ? nil ! { self.out.add("\n"); self.level.times({ self.out.add(self.indent) }) } }
 
   string: { self, text |
     self.out.add("\"")
