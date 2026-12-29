@@ -147,6 +147,9 @@ test_fields: { s |
   s.check("addField can be replaced", [n.log, n.x, n.y], [["x", "y"], 1, 2])
 }
 
+class Names {
+  init: { self | self.step = 1; self.stop = 2; self.bytes = 3; self.array = 4; self.tally = 5; self.collection = 6; self.variable = 7 }
+}
 class Counter {
   runs: { 0 }
   runs=: { old, new | new }
@@ -165,6 +168,13 @@ class Temp {
   fahrenheit=: { v | Self.celsius = (v - 32) * 5 // 9 }
   note: { "none" }
   note=: { old, new | new }
+}
+
+test_names: { s |
+  n = Names.init()
+  keys = [@step: 1, @stop: 1, @bytes: 1]        # now these names have a hash
+  s.check("fields with names that Smalltalk uses", [n.step, n.stop, n.bytes, n.array, n.tally, n.collection, n.variable], [1, 2, 3, 4, 5, 6, 7])
+  s.check("and set from outside", { n.step = 9; n.step }.value, 9)
 }
 
 test_statics: { s |
@@ -207,6 +217,7 @@ class Child is Person { age=: { self, super, old, new | new > 17 ? old ! new } }
 
 Main: {
   s = Score.init()
+  test_names(s)
   test_statics(s)
   test_updates(s)
   test_format(s)

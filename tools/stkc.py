@@ -134,6 +134,16 @@ class Image:
         self.named = {n: k for n, k in titled if id(k) not in hidden} | inside
         self.next_class = max(c) + 1
         self.seed = 12345
+        # A hash of 0 means that nobody asked for it yet. The VM would pick one at the first
+        # lookup, and then not find a method that is filed under 0.
+        late = {id(o) for o in self.symbols.values() if o.hash == 0}
+        for o in self.symbols.values():
+            if o.hash == 0:
+                o.hash = self.next_hash()
+        for md in [o for o in self.objs if o.cls == named["MethodDictionary"].hash]:
+            if any(id(k) in late for k in md.data[2:]):
+                vals = md.data[1].data
+                self.rebuild_dict(md, {k: v for k, v in zip(md.data[2:], vals) if k is not self.nil})
 
     def name_of(self, cls):
         return next((n for n, k in self.named.items() if k is cls), "?")
@@ -148,9 +158,12 @@ class Image:
     def symbol(self, s):
         b = s.encode()
         if b not in self.symbols:
-            self.seed = self.seed * 1103515245 + 12345 & 0x7FFFFFFF
-            self.symbols[b] = self.add(Obj(self.symbol_class, 16, self.seed >> 8 & 0x3FFFFF or 1, b))
+            self.symbols[b] = self.add(Obj(self.symbol_class, 16, self.next_hash(), b))
         return self.symbols[b]
+
+    def next_hash(self):
+        self.seed = self.seed * 1103515245 + 12345 & 0x7FFFFFFF
+        return self.seed >> 8 & 0x3FFFFF or 1
 
     def literal(self, v):
         if isinstance(v, (Raw, Obj)):
