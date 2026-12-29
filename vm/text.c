@@ -1,9 +1,13 @@
-/* Texts are bytes with UTF-8 in them. These primitives find the letters. A letter is one
- * code point. Bytes that are no UTF-8, from a binary file for example, do no harm: what
- * cannot start a letter belongs to the one before it. Included by sqWasm.c. */
+/* Texts are bytes with UTF-8 in them. These primitives find the letters. A letter is
+ * what a person sees as one: a code point with the marks after it, emoji that are joined to
+ * one, or the two halves of a flag. These are the main rules of Unicode's UAX 29. Left out:
+ * a line end of two characters stays two, and so do some joined consonants of India.
+ * Bytes that are no UTF-8, from a binary file for example, do no harm: what cannot start a
+ * letter belongs to the one before it. Included by sqWasm.c. */
 #include <wctype.h>
 
 typedef unsigned char byte;
+#include "marks.h"
 #define CONTINUES(b) (((b) & 0xC0) == 0x80)
 
 static byte *bytesOf(sqInt oop, size_t *n)
@@ -13,9 +17,61 @@ static byte *bytesOf(sqInt oop, size_t *n)
 	*n = vm->stSizeOf(oop);
 	return vm->firstIndexableField(oop);
 }
+static byte *decode(byte *p, byte *end, long *code)
+{
+	int size = *p < 0x80 ? 1 : *p >= 0xC2 && *p < 0xE0 ? 2 : *p >= 0xE0 && *p < 0xF0 ? 3 : *p >= 0xF0 && *p < 0xF5 ? 4 : 0, i;
+	static const long least[] = { 0, 0, 0x80, 0x800, 0x10000 };
+
+	*code = -1;
+	if (!size || end - p < size) return p + 1;
+	long c = size == 1 ? *p : *p & 0x7F >> size;
+	for (i = 1; i < size; i++) {
+		if (!CONTINUES(p[i])) return p + 1;
+		c = c << 6 | p[i] & 0x3F;
+	}
+	if (c < least[size] || c > 0x10FFFF || c >= 0xD800 && c < 0xE000) return p + 1;
+	*code = c;
+	return p + size;
+}
+static int isMark(long c)
+{
+	const unsigned short *start = markStart;
+	const byte *more = markMore;
+	int low = 0, high = sizeof markMore, middle;
+
+	if (c < 0x300) return 0;
+	if (c >= 0xE0000) return c >= 0xE0020 && c < 0xE0080 || c >= 0xE0100 && c < 0xE01F0;
+	if (c >= 0x20000) return 0;
+	if (c >= 0x10000) start = highStart, more = highMore, high = sizeof highMore, c -= 0x10000;
+	while (low < high) {                        /* the first range that starts after c */
+		middle = (low + high) / 2;
+		if (start[middle] <= c) low = middle + 1; else high = middle;
+	}
+	return low && c - start[low - 1] <= more[low - 1];
+}
+#define IS_FLAG(c) ((c) >= 0x1F1E6 && (c) <= 0x1F1FF)
+static int isEmoji(long c)      /* roughly: only asked next to a joiner */
+{
+	return c >= 0x1F000 && c < 0x20000 && !IS_FLAG(c) || c >= 0x2190 && c < 0x2C00 || c == 0xA9 || c == 0xAE || c >= 0x203C && c < 0x2140;
+}
 static byte *nextLetter(byte *p, byte *end)
 {
+	byte *next;
+	long first, c, last;
+	int flag;
+
+	next = decode(p, end, &first);
 	for (p++; p < end && CONTINUES(*p); p++) ;
+	if (p == end || *p < 0x80) return p;        /* nearly always */
+	if (first < 0x20 || next != p) return p;
+	flag = IS_FLAG(first);
+	for (last = first; p < end && *p >= 0x80; p = next, last = c) {
+		next = decode(p, end, &c);
+		if (isMark(c)) { flag = 0; continue; }
+		if (last == 0x200D && isEmoji(c) && isEmoji(first)) continue;
+		if (flag && IS_FLAG(c)) { flag = 0; continue; }
+		break;
+	}
 	return p;
 }
 /* Skips n letters, eight plain ones at a time. *left is how many were missing. */
@@ -23,7 +79,7 @@ static byte *skipLetters(byte *p, byte *end, size_t n, size_t *left)
 {
 	while (n && p < end) {
 		unsigned long long eight;
-		if (n > 8 && end - p > 8 && (memcpy(&eight, p, 8), !(eight & 0x8080808080808080ull)) && !CONTINUES(p[8])) p += 8, n -= 8;
+		if (n > 8 && end - p > 8 && (memcpy(&eight, p, 8), !(eight & 0x8080808080808080ull)) && p[8] < 0x80) p += 8, n -= 8;
 		else p = nextLetter(p, end), n--;
 	}
 	*left = n;
@@ -75,22 +131,6 @@ static void textLetterAt(void)
 	if (!(new = newString(0, size))) { vm->primitiveFail(); return; }
 	memcpy(vm->firstIndexableField(new), bytesOf(vm->stackValue(1), &n) + i - 1, size);
 	vm->popthenPush(2, new);
-}
-static byte *decode(byte *p, byte *end, long *code)
-{
-	int size = *p < 0x80 ? 1 : *p >= 0xC2 && *p < 0xE0 ? 2 : *p >= 0xE0 && *p < 0xF0 ? 3 : *p >= 0xF0 && *p < 0xF5 ? 4 : 0, i;
-	static const long least[] = { 0, 0, 0x80, 0x800, 0x10000 };
-
-	*code = -1;
-	if (!size || end - p < size) return p + 1;
-	long c = size == 1 ? *p : *p & 0x7F >> size;
-	for (i = 1; i < size; i++) {
-		if (!CONTINUES(p[i])) return p + 1;
-		c = c << 6 | p[i] & 0x3F;
-	}
-	if (c < least[size] || c > 0x10FFFF || c >= 0xD800 && c < 0xE000) return p + 1;
-	*code = c;
-	return p + size;
 }
 static int encode(long c, byte *out)
 {
@@ -159,25 +199,27 @@ static void textIs(void)
 	sqInt kind = vm->stackIntegerValue(0);
 	size_t n;
 	byte *p = bytesOf(vm->stackValue(1), &n), *end;
-	int all = 1;
+	int all = 1, first = 1;
 	long c;
 
 	if (vm->failed()) return;
-	for (end = p + n; p < end && all; ) {
+	for (end = p + n; p < end && all; first = 0) {
 		p = decode(p, end, &c);
-		all = c >= 0 && (kind == 1 ? iswalpha(c) : kind == 2 ? c >= '0' && c <= '9' : iswspace(c));
+		all = c >= 0 && (kind == 1 ? iswalpha(c) || !first && isMark(c) : kind == 2 ? c >= '0' && c <= '9' : iswspace(c));
 	}
 	vm->popthenPush(2, n && all ? vm->trueObject() : vm->falseObject());
 }
-/* text -> the number of its first letter in Unicode */
-static void textCode(void)
+/* text i -> the Unicode number that starts at byte i */
+static void textCodeAt(void)
 {
+	struct VirtualMachine *vm = sqGetInterpreterProxy();
+	sqInt i = vm->stackIntegerValue(0);
 	size_t n;
 	long c;
-	byte *p = bytesOf(sqGetInterpreterProxy()->stackValue(0), &n);
-	if (!p) return;
-	if (!n || (decode(p, p + n, &c), c < 0)) { sqGetInterpreterProxy()->primitiveFail(); return; }
-	answerInteger(0, c);
+	byte *p = bytesOf(vm->stackValue(1), &n);
+	if (vm->failed()) return;
+	if (i < 1 || i > n || (decode(p + i - 1, p + n, &c), c < 0)) { vm->primitiveFail(); return; }
+	answerInteger(1, c);
 }
 /* number -> the letter */
 static void textFromCode(void)
@@ -226,7 +268,7 @@ static sqExport textExports[] = {
 	{ "TextPlugin", "primitiveOrder:\000\000", (void *)textOrder },
 	{ "TextPlugin", "primitiveFind:from:\000\000", (void *)textFind },
 	{ "TextPlugin", "primitiveIs:\000\000", (void *)textIs },
-	{ "TextPlugin", "primitiveCode\000\000", (void *)textCode },
+	{ "TextPlugin", "primitiveCodeAt:\000\000", (void *)textCodeAt },
 	{ "TextPlugin", "primitiveFromCode\000\000", (void *)textFromCode },
 	{ "TextPlugin", "primitiveBytes\000\000", (void *)textBytes },
 	{ "TextPlugin", "primitiveFromBytes\000\000", (void *)textFromBytes },

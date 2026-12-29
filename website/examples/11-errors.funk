@@ -1,7 +1,0 @@
-parse: { text | text.number }
-
-["42", "forty-two"].for({ text |
-  { parse(text) }
-    ? { n | print("half of it is", n / 2) }
-    ! NumberError { e | print("not a number:", e.text) }
-})

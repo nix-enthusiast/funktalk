@@ -43,7 +43,7 @@ rejects "std is defined twice" "$std"$'\nstd: { 1 }\nMain: { 1 }'
 rejects "'std' is already the name of an include" "$std"$'\nMain: { std = 1 }'
 rejects "is built in" $'include: { x | x }\nMain: { 1 }'
 rejects "math has no 'Foo'" "$std"$'\nclass A is std.math.Foo { }\nMain: { 1 }'
-rejects "math has no 'Foo'" "$std"$'\nMain: { 1.foo ! std.math.Foo { 2 } }'
+rejects "math has no 'Foo'" "$std"$'\nMain: { 1.foo !> std.math.Foo { 2 } }'
 rm -rf project; mkdir -p empty; touch empty/disco.toml
 got=$("$root/bin/funk" empty 2>&1)
 if [[ $got == *"there is no src/main.funk"* ]]; then good=$((good + 1)); else echo "FAILED project: $got"; bad=$((bad + 1)); fi

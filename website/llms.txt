@@ -21,7 +21,7 @@ Main: { args |
   print([n in 1..10 | fib(n)])
   a = Account.init("Ann")
   a.balance = 100
-  { a.balance -= 500 } ! { e | print("no:", e.text) }
+  { a.balance -= 500 } !> { e | print("no:", e.text) }
   print(a)
   ages = ["Ann": 30, "Bo": 25]
   ages.for({ name, age | printf("%-5s %3d\n", name, age) })
@@ -40,7 +40,7 @@ Rules that are easy to get wrong:
 - `name: { ... }` defines a function or method, `name = value` sets a variable. In a file, statements only stand inside `Main: { ... }`. At the prompt they stand anywhere.
 - There are no keywords `if`, `else`, `for`, `while`, `def`, `fn`, `let`, `new`, `try`, `catch`, `break`, `continue`. `in` only appears in `[x in list | ...]`.
 - If and else are `condition ? yes ! no`. Else if is `a ? x ! b ? y ! z`. Several statements need a block: `a ? { ...; ... } ! { ... }`. The condition must be `true` or `false`. Negation is `not x`.
-- `!` also handles errors: `risky() ! { e | print(e.text) }`, `risky() ! KeyError { e | ... }`, `risky() ! 0`.
+- Errors are handled with `!>`, not with `!`: `risky() !> { e | print(e.text) }`, `risky() !> KeyError { e | ... }`, `risky() !> 0`. `x |> f |> g` gives a value to one step after the other. Both bind more tightly than `?` and `!`.
 - Loops: `(1..10).for({ i | ... })`, `list.for({ x | ... })`, `{ test }.while({ ... })`, `3.times({ ... })`. To leave a loop early, put it into a function and `return`.
 - The value of a block is its last expression. `return` leaves the whole function, even from inside a loop's block.
 - Lists, texts and ranges count from 1, and `1..5` includes 5. A step goes after a colon: `1..10:2`. Parts are `list[2..4]`, `list[3..]`, `list[..:-1]`.
@@ -49,17 +49,20 @@ Rules that are easy to get wrong:
 - Objects are made with `Dog.init(...)`, inheritance is `class Dog is Animal { ... }`.
 - `self.x = ...` in any method creates a field. Getters and setters exist without being written. A setter `x=: { self, old, new | new }` answers the value to store and assigns nothing.
 - A class value that can change needs a first value and a setter without `self`: `count: { 0 }` and `count=: { old, new | new }`. Use it as `Self.count`.
-- Maps are `[key: value]`, an empty one is `[:]`. `[x: 1]` uses the value of `x` as the key. `map.has(key)` asks for a key. Missing keys raise a `KeyError`.
-- `(a, b)` is a pair, `@red` is an atom, `"..."` has escapes, `'...'` is raw. Texts never change.
+- Maps are `[key: value]`, an empty one is `[:]`. `[x: 1]` uses the value of `x` as the key. `map.has(key)` asks for a key. Missing keys raise a `KeyError`. Loops over a map get tuples `(key, value)`. There is no `[k: v for ...]`: write `[a in x, b in y | (a, b)].toMap()`, where `x` and `y` go side by side.
+- `(a, b)` and `(a, b, c)` are tuples, which never change. Blocks with several parameters take them apart, `pairs.for({ a, b | ... })`, and so does `(a, b) = (b, a)`.
+- `@red` is an atom, `"..."` has escapes, `'...'` is raw. Texts never change. A letter is what a person sees as one, so `$"❤️"` is 1.
 - `print` ends the line, `printf` does not. `%d` needs a number, `%s` takes anything, `%%` is a percent sign. There is no interpolation in texts.
 - `^` is a power, `//` divides and rounds down, `and` and `or` are words. On integers `and`, `or` and `xor` work on the bits.
 - Modules: `std = include("std")`, then `std.math.sqrt(2)`. `std` has `math`, `random`, `files`, `time` and `continuations`.
 - Processes: `{ me | x <- me; x * 2 -> me } & worker`, then `5 -> worker` and `answer <- worker`.
+- Operators are methods: `+: { self, other | ... }`. One of `<` `>` `<=` `>=` gives the other three.
+- `{ x | ... }.remember()` calculates each answer only once.
 - A class of your own cannot define `[]` yet.
 
 ## Docs
 
-- [Tour](docs/tutorial.md): the language in 15 short steps, every program with its output
+- [Tour](docs/tutorial.md): the language in 16 short steps, every program with its output
 - [Language reference](docs/language.md): everything, with modules, images and the package manager `disco`
 - [Both in one file](llms-full.txt)
 

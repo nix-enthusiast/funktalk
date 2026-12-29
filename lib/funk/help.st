@@ -71,7 +71,7 @@ String extend [ String class >> helpText [ ^ 'a text
   size  upper  lower  reversed  first  last
   for(block)  map(block)  letters
   isLetter  isDigit  isSpace
-  code  bytes            Unicode numbers: "a".code, 97.letter, [97].decode
+  code  codes  bytes     Unicode numbers: "a".code, 97.letter, [97].decode
   contains(text)
   split(letters)         the parts between any of these letters
   lines
@@ -84,11 +84,23 @@ SequenceableCollection extend [ SequenceableCollection class >> helpText [ ^ 'a 
   map(block)  filter(block)  reduce(start, block)
   any(block)  all(block)  contains(value)
   sorted  sorted(block)  reversed
+  toMap()                from tuples: (key, value)
   join(text)' ] ]
-Dictionary extend [ Dictionary class >> helpText [ ^ 'a dictionary
-  [key]  [key] = value   Dictionary.new() makes an empty one
+Tuple extend [ Tuple class >> helpText [ ^ 'a tuple, a few values that belong together
+  [n]  [2..]             counted from 1. It never changes
+  (a, b) = tuple         gives each name its value
+  for({ a, b | ... })    on a list of tuples does so too
+  size  first  last  contains(value)' ] ]
+Dictionary extend [ Dictionary class >> helpText [ ^ 'a map
+  [key]  [key] = value   [:] is an empty one, Map.fixed(9) takes 9 keys at most
+  has(key)  remove(key)  + (key, value)
   size  keys  values
-  at(key, ifAbsent: block)' ] ]
+  for({ key, value | ... })  map  filter  any  all
+  asList()               tuples, and toMap() makes a map of them again' ] ]
+Remembering extend [ Remembering class >> helpText [ ^ 'a block that calculates each answer only once
+  f(...)                 calculates it, or knows it already
+  [value]  has(value)    looks it up
+  size  known  forget()' ] ]
 True extend [ True class >> helpText [ ^ 'true or false
   and  or  xor  not
   ? yes ! no             x > 3 ? "big" ! "small"' ] ]
@@ -98,7 +110,8 @@ Block extend [ Block class >> helpText [ ^ 'a block, { parameters | body }
   f(...)                 runs it
   while(block)           { x < 3 }.while({ x = x + 1 })
   & name                 runs it as a process
-  ? step ! handler       { ... } ? { result | ... } ! { error | ... }' ] ]
+  remember()             knows its answers from then on
+  |> step !> handler     { ... } |> { result | ... } !> { error | ... }' ] ]
 DateTime extend [ DateTime class >> helpText [ ^ 'a date and time, in UTC
   year  month  day  hour  minute  second' ] ]
 Channel extend [ Channel class >> helpText [ ^ 'a process, seen from outside
@@ -106,11 +119,11 @@ Channel extend [ Channel class >> helpText [ ^ 'a process, seen from outside
   <- it                  waits for a value from it
   for(block)             runs the block on everything it still sends
   asList()               waits until it ends
-  ? step                 a pipeline: each value goes through the step' ] ]
+  |> step                a pipeline: each value goes through the step' ] ]
 SavedImage extend [ SavedImage class >> helpText [ ^ 'an image, from load(name)
   run()  run(arguments)  runs it, then goes on here. An ImageError if it fails
   open()                 leaves this program for it
   name  size' ] ]
 Exception extend [ Exception class >> helpText [ ^ self name , ', an error
   text                   what went wrong
-  { ... } ! ' , self name , ' { e | ... }' ] ]
+  { ... } !> ' , self name , ' { e | ... }' ] ]

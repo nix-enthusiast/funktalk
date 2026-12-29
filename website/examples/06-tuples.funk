@@ -1,0 +1,10 @@
+sums = [a in 1..3, b in 4..6 | (a, b, a + b)]
+sums.for({ a, b, s | printf("%d + %d = %d\n", a, b, s) })
+
+min_max: { list | (list.sorted.first, list.sorted.last) }
+(low, high) = min_max([30, 10, 20])
+print("from", low, "to", high)
+
+(low, high) = (high, low)
+print("from", low, "to", high)
+sums.toMap()

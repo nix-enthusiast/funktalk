@@ -6,6 +6,6 @@ text.split(" ").for({ word |
 })
 count.for({ word, n | printf("%-5s %d\n", word, n) })
 
-capitals = [country in ["Greece", "Poland"], city in ["Athens", "Warsaw"] | country: city]
+capitals = [country in ["Greece", "Poland"], city in ["Athens", "Warsaw"] | (country, city)].toMap()
 capitals += ("Spain", "Madrid")
 capitals["Poland"]

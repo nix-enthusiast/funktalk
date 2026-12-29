@@ -1,0 +1,4 @@
+# Each answer is calculated once, so this is fast. Without remember() it would take years.
+fast = { n | n < 2 ? n ! fast(n - 1) + fast(n - 2) }.remember()
+print(fast(80))
+print("knows", $fast, "answers, such as", fast[10])

@@ -162,7 +162,7 @@ ages += ("Di", 7)
 print(ages["Ann"], $ages, ages.has("Bo"), ages.keys)
 ages.for({ name, age | printf("%s:%d ", name, age) })
 print()
-{ ages["Ed"] } ! KeyError { e | print(e.text) }
+{ ages["Ed"] } !> KeyError { e | print(e.text) }
 ```
 ```text
 30 4 true ["Ann", "Bo", "Cy", "Di"]
@@ -170,10 +170,11 @@ Ann:30 Bo:25 Cy:41 Di:7
 no key "Ed"
 ```
 
-`("Di", 7)` is a pair. A map can also be made from lists, which go side by side:
+`("Di", 7)` is a tuple, more on them in the next step. A list of tuples becomes a map with
+`toMap()`. Lists go side by side here:
 
 ```funk
-print([name in ["x", "y", "z"], n in 1.. | name: n * n])
+print([name in ["x", "y", "z"], n in 1.. | (name, n * n)].toMap())
 
 count = [:]
 "banana".for({ c | count[c] = count.has(c) ? count[c] + 1 ! 1 })
@@ -184,7 +185,30 @@ print(count)
 ["b": 1, "a": 3, "n": 2]
 ```
 
-## 8. Atoms
+## 8. Tuples
+
+A tuple keeps a few values together: `(1, 4)` or `(1, 4, 5)`. A block with several parameters
+takes it apart, and so does `=`.
+
+```funk
+sums = [a in 1..3, b in 4..6 | (a, b, a + b)]
+sums.for({ a, b, s | printf("%d + %d = %d\n", a, b, s) })
+print(sums[1], sums[1][3], sums.toMap())
+
+min_max: { list | (list.sorted.first, list.sorted.last) }
+(low, high) = min_max([30, 10, 20])
+(low, high) = (high, low)
+print(low, high)
+```
+```text
+1 + 4 = 5
+2 + 5 = 7
+3 + 6 = 9
+(1, 4, 5) 5 [1: (4, 5), 2: (5, 7), 3: (6, 9)]
+30 10
+```
+
+## 9. Atoms
 
 `@red` is a name that stands for itself. Use atoms where a text would only be a label, for
 states, kinds and answers. Comparing them is as fast as comparing small numbers.
@@ -203,7 +227,7 @@ print(@red == "red", @red.text == "red")
 false true
 ```
 
-## 9. Classes and fields
+## 10. Classes and fields
 
 A method lists `self` first if it uses it. `self.name = ...` creates a field, in any
 method. Until then it is `nil`.
@@ -247,7 +271,7 @@ print(Cat.init("Tom").speak())
 Tom says meow
 ```
 
-## 10. Getters and setters
+## 11. Getters and setters
 
 `rex.name` and `rex.name = "Max"` are messages. The class gets a method for each by
 itself, and you can write your own. A setter receives the old and the new value, and
@@ -271,7 +295,7 @@ print(a.balance, a.euros)
 From outside, `a.euros` looks like a field, but it is calculated. Inside the class
 `self.balance` is always the field itself, so a setter cannot call itself by accident.
 
-## 11. Values of a class
+## 12. Values of a class
 
 A method without `self` belongs to the class. `limit: { 3 }` is a constant. To let a value
 change, you have to say so, by writing its setter. `Self` is the class.
@@ -283,7 +307,7 @@ class Ticket {
   sold=: { old, new | new > Self.limit ? { error("sold out") } ! new }
   init: { self | Self.sold += 1; self.number = Self.sold }
 }
-{ 4.times({ print("ticket", Ticket.init().number) }) } ! { e | print(e.text) }
+{ 4.times({ print("ticket", Ticket.init().number) }) } !> { e | print(e.text) }
 print(Ticket.sold)
 ```
 ```text
@@ -294,9 +318,10 @@ sold out
 3
 ```
 
-## 12. Operators
+## 13. Operators
 
-Operators are methods with short names. Whoever has `+` and `<=` can also be the end of a
+Operators are methods with short names. With `<=` you get `<`, `>` and `>=` as well. Whoever
+has `+` and `<=` can also be the end of a
 range. `first` says where `..x` starts and `step` how far it goes each time.
 
 ```funk
@@ -312,19 +337,19 @@ class Time {
   step: { Self.MIN }
 }
 noon = Time.init(300)
-print(noon + 30, noon == Time.init(300), noon <= Time.init(0))
+print(noon + 30, noon == Time.init(300), noon > Time.init(0))
 (..noon).for({ t | printf("%s ", t) })
 print()
 (noon..noon + 20:10).for({ t | printf("%d ", t) })
 print()
 ```
 ```text
-05:30 true false
+05:30 true true
 00:00 01:00 02:00 03:00 04:00 05:00
 300 310 320
 ```
 
-## 13. Open classes
+## 14. Open classes
 
 Objects of an ordinary class have the fields that the class mentions, so a misspelled name
 is an error. `is Open` lets each object get more while the program runs, as in Python or
@@ -344,30 +369,32 @@ red 4 ["color": @red, "side": 4]
 ["side"]
 ```
 
-## 14. Errors
+## 15. Steps and errors
 
-`?` and `!` also work after code that may fail. `!` gets the error, and a name after it
-picks one kind.
+`|>` gives a value to the next step. `!>` gets the error if one of them fails, and a name
+after it picks one kind.
 
 ```funk
 half: { text | text.number / 2 }
-print(half("10"), half("ten") ! 0)
-half("ten") ! NumberError { e | print("sorry:", e.text) }
+"10" |> half |> print
+print(half("10"), half("ten") !> 0)
+half("ten") !> NumberError { e | print("sorry:", e.text) }
 
 class TooHot is Error { init: { self, degrees | self.degrees = degrees } text: { self | "too hot: " + self.degrees } }
 check: { n | n > 60 ? { error(TooHot.init(n)) } ! n }
-{ check(90) } ? { n | print("fine", n) } ! TooHot { e | print(e.text, e.degrees - 60) }
+{ check(90) } |> { n | print("fine", n) } !> TooHot { e | print(e.text, e.degrees - 60) }
 ```
 ```text
+5
 5 0
 sorry: "ten" is not a number
 too hot: 90 30
 ```
 
 Mistakes in the program, such as `1 + nil` or a method that does not exist, are `Bug`s. A
-plain `!` does not hide them.
+plain `!>` does not hide them.
 
-## 15. Processes
+## 16. Processes
 
 `&` runs a block in the background. `->` sends to it, `<-` waits for what it sends.
 
@@ -380,7 +407,7 @@ plain `!` does not hide them.
 print(<- helper)
 
 { me | (1..4).for({ n | n -> me }) } & numbers
-squares = numbers ? { n | n * n }
+squares = numbers |> { n | n * n }
 print(squares.asList())
 ```
 ```text

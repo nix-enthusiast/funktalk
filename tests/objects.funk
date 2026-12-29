@@ -127,7 +127,7 @@ test_fields: { s |
   o.addField("a", 5)
   s.check("addField knows the usual fields", [o.a, o.getField("a"), o.getField("side"), o.fields.size], [5, 5, 2, 3])
   o.removeField("color")
-  s.check("removed field", [o.fields.keys, { o.getField("color") } ! KeyError { "gone" }], [["a", "side"], "gone"])
+  s.check("removed field", [o.fields.keys, { o.getField("color") } !> KeyError { "gone" }], [["a", "side"], "gone"])
   s.check("added fields belong to one object", Bag.init(2).fields.keys, ["a"])
   s.check("added fields inside the class", o.sum(), 7)
   seen = []
@@ -141,7 +141,7 @@ test_fields: { s |
   s.check("many fields stay in order", [many.fields.keys[51], many.fields.values.reduce(0, { a, b | a + b }), many.fields.map({ k, v | v })[3]], ["f50", 1275, 2])
   d = Dictionary.new(); d["x"] = 1
   d.for({ key, value | seen = [key, value] })
-  s.check("dictionary with both", [seen, d.map({ v | v })], [["x", 1], [1]])
+  s.check("dictionary with both", [seen, d.map({ k, v | v })], [["x", 1], [1]])
   s.check("classes may have the names of constants", [E.hi(), Pi.init().hi()], [1, 2])
   n = Noisy.init(); n.x = 1; n.addField("y", 2)
   s.check("addField can be replaced", [n.log, n.x, n.y], [["x", "y"], 1, 2])
@@ -183,7 +183,7 @@ test_statics: { s |
   s.check("static is shared", [Counter.count, Small.count, a.made(), a.count], [2, 2, 2, 2])
   Counter.count += 5
   s.check("static update from outside", Counter.count, 7)
-  s.check("static setter decides", [{ Counter.count = 0 - 1 } ! { e | e.text }, Counter.count], ["no negatives", 7])
+  s.check("static setter decides", [{ Counter.count = 0 - 1 } !> { e | e.text }, Counter.count], ["no negatives", 7])
   s.check("static constant", [Counter.limit, Small.limit], [100, 10])
   before = Temp.fahrenheit
   Temp.fahrenheit = 212
@@ -215,6 +215,13 @@ class Person {
 }
 class Child is Person { age=: { self, super, old, new | new > 17 ? old ! new } }
 
+class Weight { init: { self, n | self.n = n } <: { self, o | self.n < o.n } }
+class Height { init: { self, n | self.n = n } >=: { self, o | self.n >= o.n } }
+class Spot {
+  init: { self, place | (self.x, self.y) = place }
+  turn: { self | (self.x, self.y) = (self.y, self.x); self }
+}
+
 Main: {
   s = Score.init()
   test_names(s)
@@ -222,6 +229,13 @@ Main: {
   test_updates(s)
   test_format(s)
   test_fields(s)
+  a = Weight.init(1); b = Weight.init(2)
+  s.check("one comparison is enough", [a < b, a > b, a <= b, a >= b, a <= a, a >= a, a > a], [true, false, true, false, true, true, false])
+  a = Height.init(1); b = Height.init(2)
+  s.check("also with another one", [a < b, a > b, a <= b, a >= b, a <= a, a >= a, a > a], [true, false, true, false, true, true, false])
+  s.check("sorted by it", [Weight.init(3), Weight.init(1), Weight.init(2)].sorted.map({ w | w.n }), [1, 2, 3])
+  p = Spot.init((3, 4))
+  s.check("fields from a tuple", [p.x, p.y, p.turn().x, p.y, Spot.fields.keys], [3, 4, 4, 3, ["x", "y"]])
   print(s.good, "passed,", s.bad, "failed")
   s.bad > 0 ? { System.exit(1) }
 }

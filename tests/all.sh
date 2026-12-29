@@ -11,6 +11,7 @@ t() { # name, command...
 cd "$tmp" || exit                       # some of them write files
 t vm "$root/vm/update.sh" --check
 t language "$root/bin/funk" "$root/tests/lang.funk"
+t steps "$root/bin/funk" "$root/tests/steps.funk"
 t objects "$root/bin/funk" "$root/tests/objects.funk"
 t ranges "$root/bin/funk" "$root/tests/ranges.funk"
 t maps "$root/bin/funk" "$root/tests/maps.funk"

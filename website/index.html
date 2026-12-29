@@ -59,7 +59,7 @@ double(x)</pre>
     <pre>printf("%s is %d, that is %.2f in %x\n", "Ann", 30, 30, 30)</pre>
 
     <h2>Choices</h2>
-    <p>There is no <code>if</code>. <code>?</code> means “if that went well” and <code>!</code> means “if it did not”.</p>
+    <p>There is no <code>if</code>. <code>?</code> means “if so” and <code>!</code> means “if not”.</p>
     <pre>age = 20
 age &gt;= 18 ? "come in" ! age &gt; 12 ? "ask your parents" ! "too young"</pre>
 
@@ -79,22 +79,32 @@ print($list, list.sorted, list[2..], [x in list | x * 2])
 "FunkTalk"[..:-1]</pre>
 
     <h2>Maps</h2>
-    <p>A map finds a value by its key. It can also be made from lists, side by side.</p>
+    <p>A map finds a value by its key. It can also be made from tuples.</p>
     <pre>ages = ["Ann": 30, "Bo": 25]
 ages += ("Cy", 41)
 ages.for({ name, age | print(name, age) })
-[a in [1, 2, 3], b in [6, 7, 8] | a: b]</pre>
+[a in [1, 2, 3], b in [6, 7, 8] | (a, b)].toMap()</pre>
+
+    <h2>Tuples</h2>
+    <p>A tuple keeps a few values together. A block with several parameters takes it apart, and
+    so does <code>=</code>.</p>
+    <pre>sums = [a in 1..3, b in 4..6 | (a, b, a + b)]
+sums.for({ a, b, s | printf("%d + %d = %d\n", a, b, s) })
+(low, high) = (1, 9)
+(low, high) = (high, low)
+print(low, high)</pre>
 
     <h2>Atoms</h2>
     <p><code>@red</code> is a name that only stands for itself, good for states and kinds.</p>
     <pre>light = @red
 light == @red ? "stop" ! "go"</pre>
 
-    <h2>Errors</h2>
-    <p>The same two signs handle errors. A name after <code>!</code> picks one kind of error,
-    and a plain <code>!</code> takes any. Bugs, such as a misspelled method, still get through.</p>
+    <h2>Steps and errors</h2>
+    <p><code>|&gt;</code> gives a value to the next step, and <code>!&gt;</code> handles an error on the way.
+    A name after <code>!&gt;</code> picks one kind of error, and a plain <code>!&gt;</code> takes any. Bugs, such as a misspelled method, still get through.</p>
     <pre>half: { text | text.number / 2 }
-half("ten") ! NumberError { e | "sorry: " + e.text }</pre>
+"10" |&gt; half |&gt; print
+half("ten") !&gt; NumberError { e | "sorry: " + e.text }</pre>
 
     <h2>Classes</h2>
     <p>Setting <code>self.x</code> creates a field. A method lists <code>self</code> only if it uses

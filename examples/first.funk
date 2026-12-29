@@ -32,7 +32,7 @@ Main: { args |
   new_array = array.filter({ i | identify(i) == "even" }).map({ i | not ((i ^ 2) xor 1) })
   print(new_array)
 
-  { read("Hello.txt") } ? { text | print(text) } ! { e | eprint("error: %e", e) }
+  { read("Hello.txt") } |> { text | print(text) } !> { e | eprint("error: %e", e) }
 
   # A process that answers whatever it is sent.
   { me |

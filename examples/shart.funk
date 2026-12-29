@@ -1,6 +1,6 @@
-# A pipeline that survives sharts. Each step after `?` is its own process and
+# A pipeline that survives sharts. Each step after `|>` is its own process and
 # handles everything the one before it sends. When a step fails on a reading,
-# the handler after `!` decides what comes out instead, and the rest flow on.
+# the handler after `!>` decides what comes out instead, and the rest flow on.
 
 parse: { t |
   t.size == 0 ? { error("nothing there") }
@@ -14,7 +14,7 @@ Main: {
     ["21", "banana", "35.5", "", "900", "-40"].for({ r | r -> me })
   } & readings
 
-  results = readings ? parse ? check ? to_fahrenheit ! { e | "shart: " + e.text }
+  results = readings |> parse |> check |> to_fahrenheit !> { e | "shart: " + e.text }
 
   results.for({ r | print(r) })
 }

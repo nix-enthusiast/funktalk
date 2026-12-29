@@ -8,6 +8,6 @@ class Account {
 ann = Account.init("Ann")
 bo = Account.init("Bo")
 ann.balance = 1250
-{ ann.balance -= 2000 } ! { e | print(e.text) }
+{ ann.balance -= 2000 } !> { e | print(e.text) }
 print(ann.euros, "in", Account.opened, "accounts")
 ann.fields

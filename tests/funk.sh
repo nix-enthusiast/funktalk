@@ -36,9 +36,9 @@ Main: {
   print(img, img.name, img.size > 100000)
   img.run()
   img.run(["one", 2])
-  img.run(["bad"]) ! ImageError { e | print(e.text) }
-  ["nope.image", "../x.image", "/etc/passwd", "child.funk"].for({ n | load(n) ! ImageError { e | print(e.text) } })
-  save("../x.image") ! ImageError { e | print(e.text) }
+  img.run(["bad"]) !> ImageError { e | print(e.text) }
+  ["nope.image", "../x.image", "/etc/passwd", "child.funk"].for({ n | load(n) !> ImageError { e | print(e.text) } })
+  save("../x.image") !> ImageError { e | print(e.text) }
   print(<- sleeper)
   save("mid.image") ? { print("saved") } ! { print("started from the file") }
   img.open(["last"])

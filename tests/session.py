@@ -75,7 +75,7 @@ for text, want in [
     ("2..4", "=> 2..4"),
     ("mood = @happy", ""),
     ('[mood == @happy, "happy".atom is mood]', "=> [true, true]"),
-    ("ages = [n in [\"a\", \"b\"], a in 7.. | n: a]; ages += (\"c\", 1); ages", '=> ["a": 7, "b": 8, "c": 1]'),
+    ("ages = [n in [\"a\", \"b\"], a in 7.. | (n, a)].toMap(); ages += (\"c\", 1); ages", '=> ["a": 7, "b": 8, "c": 1]'),
     ("$ages", "=> 3"),
     ("Foo.addField(1, 2)", "Bug: Foo has no addField taking 2 values, but its objects do\n    in Foo.doesNotUnderstand"),
     ("foo.colour", "Bug: Foo has no colour"),
@@ -94,7 +94,7 @@ for text, want in [
     ("print(rex)", "Rex"),
     ("class Error { }", "Error belongs to the library, pick another name"),
     ("bad: { n | n / 0 }\nclass Box { go: { bad(1) } }\nBox.init().go()", "ZeroDivide: division by zero\n    in bad\n    in Box.go"),
-    ("error(\"a\") ! { e | error(\"b\") }", "Error: b\ncaused by Error: a"),
+    ("error(\"a\") !> { e | error(\"b\") }", "Error: b\ncaused by Error: a"),
     ("nil.foo", "Bug: nil has no foo"),
     ("{ me | { true }.while({ v <- me; v * 10 -> me }) } & times", ""),
     ("7 -> times", ""),
@@ -191,7 +191,7 @@ check(s, "x", lambda out: out == "=> 59" and len(s.image) < size + 2000)
 clean = lambda out: not re.search(r"Error: |Bug|unknown|line \d|pick another", out)
 s = Session()
 c = Session()
-twice = (ROOT / "website/examples/15-continuations.funk").read_text()
+twice = (ROOT / "website/examples/16-continuations.funk").read_text()
 for _ in range(2):                      # the button, pressed again
     check(c, twice, "start\n  the rest, with x = 10\nfirst run gave 11\n  the rest, with x = 20\nsecond run gave 21\nresult 32")
 for p in sorted((ROOT / "website/examples").glob("*.funk")):

@@ -46,7 +46,7 @@ Main: {
   l = [10, 20, 30, 40, 50]
   s.check("part of a list", [l[2..4], l[..2], l[4..], l[1..5:2], l[..:-1], l[6..]], [[20, 30, 40], [10, 20], [40, 50], [10, 30, 50], [50, 40, 30, 20, 10], []])
   s.check("part of a text", ["hello"[2..4], "hello"[..:-1], "hello"[1..1]], ["ell", "olleh", "h"])
-  s.check("part that is not there", { l[4..9] } ! IndexError { "no" }, "no")
+  s.check("part that is not there", { l[4..9] } !> IndexError { "no" }, "no")
 
   x = Time.init(60); y = Time.init(360)
   s.check("own class", numbers(x..y:Time.MIN), "60 120 180 240 300 360")

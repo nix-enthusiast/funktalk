@@ -1,5 +1,5 @@
 Main: {
   { me | 6 -> me; got <- me; print("net received", got) } & net
-  { 1 + <- net } ? { x | (x^2) -> net } ? { y | print(y) } ! { e | printf("oopsie: %e\n", e) }
-  { 1 + <- net } ? { x | (x^2) -> net } ? { y | print(y) } ! { e | printf("oopsie: %e\n", e) }
+  { 1 + <- net } |> { x | (x^2) -> net } |> { y | print(y) } !> { e | printf("oopsie: %e\n", e) }
+  { 1 + <- net } |> { x | (x^2) -> net } |> { y | print(y) } !> { e | printf("oopsie: %e\n", e) }
 }

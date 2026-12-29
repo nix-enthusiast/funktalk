@@ -17,6 +17,6 @@ lunch: { food |
 
 Main: {
   ["rice", "beans", "sushi"].for({ food |
-    print(lunch(food) ! Shart { e | "oh no: " + e.text })
+    print(lunch(food) !> Shart { e | "oh no: " + e.text })
   })
 }

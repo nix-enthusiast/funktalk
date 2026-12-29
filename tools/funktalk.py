@@ -17,7 +17,7 @@ TOKEN = re.compile(r'''
   | (?P<int>0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*)
   | (?P<string>"(?:[^"\\]|\\[\s\S])*"|'[^']*')
   | (?P<ident>[A-Za-z_]\w*)
-  | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|<-|->|<=|>=|==|!=|//|\.\.|[-+*/%^<>=?!&|.,:;(){}\[\]$]) | (?P<atom>@(?:[A-Za-z_]\w*|"(?:[^"\\]|\\[\s\S])*"|'[^']*'))
+  | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|\|>|!>|<-|->|<=|>=|==|!=|//|\.\.|[-+*/%^<>=?!&|.,:;(){}\[\]$]) | (?P<atom>@(?:[A-Za-z_]\w*|"(?:[^"\\]|\\[\s\S])*"|'[^']*'))
 ''', re.X)
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", '"': '"', "\\": "\\", "e": "\x1b", "\n": ""}
 WORDS = {"and", "or", "xor", "not", "is", "return", "class", "true", "false", "nil", "self", "super"}
@@ -31,8 +31,8 @@ BINARY = {"or": (30, None), "xor": (35, "xor:"), "and": (40, None),
           "*": (70, "*"), "/": (70, "/"), "//": (70, "//"), "%": (70, "\\\\"),
           "^": (90, "raisedTo:")}
 UPDATES = {op + "=": op for op in ("+", "-", "*", "/", "//", "%", "^", "<<", ">>")}
-NOT, NEGATE, CHOICE, RANGE = 45, 80, 20, 52
-CONTINUES = {".", "?", "!", "and", "or", "xor"}     # may start a continuation line
+NOT, NEGATE, CHOICE, PIPE, RANGE = 45, 80, 20, 25, 52
+CONTINUES = {".", "?", "!", "|>", "!>", "and", "or", "xor"}     # may start a continuation line
 # How many arguments they take. None is any number, given to them as a list.
 BUILTINS = {"print": None, "printf": None, "eprint": None, "format": None, "input": None,
             "error": 1, "read": 1, "write": 2, "append": 2, "sleep": 1, "include": 1, "help": 1,
@@ -43,7 +43,7 @@ OPTIONAL = {"help", "load", "save"}      # a program may use these names for its
 # a program may have a Time or a Point itself. Such a class gets another global name.
 PRELUDE = pathlib.Path(__file__).parent.parent / "lib/funk/prelude.st"
 LANGUAGE = {"Main", "Error", "Exception", "System"} | {a or b for a, b in re.findall(r"^(?:(\w+) extend|\w+ subclass: (\w+)) \[", PRELUDE.read_text(), re.M)}
-LANGUAGE -= {"Pair", "StoredValue", "Outcome", "Mailbox"}      # nobody needs these by name
+LANGUAGE -= {"Tuple", "Remembering", "StoredValue", "Outcome", "Mailbox"}      # nobody needs these by name
 MINE = modules.PREFIX + "* "
 
 class Tok:
@@ -86,8 +86,9 @@ def signature(d):
     params = [p for p in d.block.params if p not in ("self", "super")]
     return d.name + (f"({', '.join(params)})" if params else "")
 
-def takes_value(n):
-    return n.kind == "block" and bool(n.params)
+def targets(n):
+    """What an = gives values to. (a, b) = ... has several, also (a, (b, c)) = ..."""
+    return [t for x in n.items for t in targets(x)] if n.kind == "tuple" else [n]
 
 def is_path(n):
     """include("x"), or names joined by dots"""
@@ -280,7 +281,7 @@ class Parser:
         e = self.expr()
         if self.at("=") and not self.ended():
             self.take()
-            if e.kind not in ("name", "get", "index"):
+            if any(t.kind not in ("name", "get", "index") for t in targets(e)):
                 self.fail("cannot assign to this. Use == to compare", line)
             return Node("assign", line, target=e, value=self.expr())
         if self.at(*UPDATES) and not self.ended():
@@ -317,28 +318,29 @@ class Parser:
             line, op = self.t.line, self.t.text
             if op == "?" and level <= CHOICE:
                 self.take()
-                then = self.expr(CHOICE + 1)
-                if e.kind in ("block", "try") or takes_value(then) or self.at("?") and not self.ended():
-                    if e.kind != "try" or e.handler:
-                        e = Node("try", line, first=e, steps=[], handler=None)
-                    e.steps.append(then)
-                    continue
-                other = None
+                if e.kind == "choice":
+                    self.fail("a condition has one '?', then an optional '!'. Values go through several steps with |>")
+                then, other = self.expr(CHOICE + 1), None
                 if self.at("!") and not self.ended():
                     self.take()
-                    error = self.error_kind()
-                    other = self.expr(CHOICE + 1 if error else CHOICE)
-                if other and (error or takes_value(other)):     # f() ? { ... } ! { e | ... }
-                    e = Node("try", line, first=e, steps=[then], handler=other)
-                    e.error = error
-                else:
-                    e = Node("choice", line, cond=e, then=then, other=other)
+                    self.not_an_error()
+                    other = self.expr(CHOICE)
+                e = Node("choice", line, cond=e, then=then, other=other)
             elif op == "!" and level <= CHOICE:
+                self.take()
+                self.not_an_error()
+                self.fail("'!' is the other side of a '?'. To handle an error write !>", line)
+            elif op == "|>" and level < PIPE:
+                self.take()
+                if e.kind != "try" or e.handler:
+                    e = Node("try", line, first=e, steps=[], handler=None)
+                e.steps.append(self.expr(PIPE))
+            elif op == "!>" and level < PIPE:
                 self.take()
                 if e.kind != "try" or e.handler:
                     e = Node("try", line, first=e, steps=[], handler=None)
                 e.error = self.error_kind()
-                e.handler = self.expr(CHOICE + 1)
+                e.handler = self.expr(PIPE)
             elif op == ".." and self.t.kind == "op" and RANGE > level:
                 if e.kind == "range":
                     self.fail("a range has one '..'. The step goes after a colon: 1..10:2")
@@ -356,7 +358,7 @@ class Parser:
     def range(self, start):
         """a..b, a.., ..b and .., each with :step or without"""
         line, end, step = self.expect("..").line, None, None
-        if not self.ended() and not self.at(")", "]", "}", "|", ",", ";", ":", "?", "!", "->", "&", "==", "!=", "is", "and", "or"):
+        if not self.ended() and not self.at(")", "]", "}", "|", ",", ";", ":", "?", "!", "|>", "!>", "->", "&", "==", "!=", "is", "and", "or"):
             end = self.expr(RANGE)
         if self.at(":") and not self.ended():
             self.take()
@@ -364,7 +366,7 @@ class Parser:
         return Node("range", line, start=start, end=end, step=step)
 
     def error_kind(self):
-        """The name in  ! FileError { e | ... }  or  ! geo.TooBig { e | ... }"""
+        """The name in  !> FileError { e | ... }  or  !> geo.TooBig { e | ... }"""
         if self.t.kind != "ident" or self.t.text in WORDS:
             return None
         k = 1
@@ -374,6 +376,11 @@ class Parser:
             return None
         t = self.t
         return Tok("ident", self.path_name("a kind of error"), t.line, t.nl)
+
+    def not_an_error(self):
+        """! FileError { ... } was the way to handle errors once."""
+        if kind := self.error_kind():
+            self.fail(f"to handle a {kind.text} write !> {kind.text} {{ ... }}", kind.line)
 
     def args(self, close):
         self.parens += 1
@@ -420,27 +427,49 @@ class Parser:
             else:
                 return e
 
+    def has_source(self):
+        """Does  x in ...  or  (a, b) in ...  start here?"""
+        k, depth = 0, 0
+        while (t := self.peek(k)).text in ("(", ")", ",") and (depth or t.text == "(") or t.kind == "ident" and t.text not in WORDS:
+            depth += (t.text == "(") - (t.text == ")")
+            k += 1
+            if not depth:
+                break
+        return k > 0 and not depth and self.peek(k).text == "in" and self.peek(k).kind == "ident"
+
+    def pattern(self):
+        """A name, or names in parentheses, for one item"""
+        line = self.t.line
+        if not self.accept("("):
+            return Node("name", line, name=self.name("a name for the items"))
+        items = [self.pattern()]
+        while self.accept(",") and not self.at(")"):
+            items.append(self.pattern())
+        self.expect(")")
+        return Node("tuple", line, items=items) if len(items) > 1 else items[0]
+
     def collection(self, line):
-        """[1, 2], [1: 2], [:], [x in list | x * 2] and [a in list, b in other | a: b]"""
+        """[1, 2], [1: 2], [:], [x in list | x * 2] and [(a, b) in pairs, c in other | a + b + c]"""
         self.parens += 1
-        if self.t.kind == "ident" and self.t.text not in WORDS and self.peek().text == "in":
+        if self.has_source():
             names, sources = [], []
             while True:
-                names.append(self.name("a name for the items"))
+                names.append(self.pattern())
                 if not self.accept("in"):
-                    self.fail(f"where do the values of {names[-1]} come from? {names[-1]} in ...")
+                    self.fail(f"where do the values of {shown(names[-1])} come from? {shown(names[-1])} in ...")
                 sources.append(self.expr())
                 if not self.accept(","):
                     break
-            if len(set(names)) < len(names):
+            every = [t.name for n in names for t in targets(n)]
+            if len(set(every)) < len(every):
                 self.fail("the same name appears twice", line)
             self.expect("|")
-            key, value = None, self.expr()
-            if self.accept(":"):
-                key, value = value, self.expr()
+            value = self.expr()
+            if self.at(":"):
+                self.fail("for a map make tuples first: [... | (key, value)].toMap()")
             self.parens -= 1
             self.expect("]")
-            return Node("together", line, names=names, sources=sources, key=key, value=value)
+            return Node("together", line, names=names, sources=sources, value=value)
         items, keys = [], []
         if self.accept(":"):
             self.parens -= 1
@@ -494,12 +523,14 @@ class Parser:
             if e.kind in ("return", "spawn", "send_to"):
                 self.fail("only a value can go in parentheses", t.line)
             if self.at(","):
-                self.take()
+                items = [e]
                 self.parens += 1
-                e = Node("pair", t.line, first=e, second=self.expr())
+                while self.accept(",") and not self.at(")"):
+                    items.append(self.expr())
                 self.parens -= 1
-                if self.at(","):
-                    self.fail("a pair has two values. For more use a list: [a, b, c]")
+                if len(items) == 1:
+                    self.fail("a tuple has at least two values: (a, b)")
+                e = Node("tuple", t.line, items=items)
             self.expect(")")
             return e
         if t.text == "[":
@@ -507,6 +538,9 @@ class Parser:
         self.fail(f"expected a value, found '{t.text}'", t.line)
 
 # ------------------------------------------------------------------- lowering
+
+def shown(n):
+    return n.name if n.kind == "name" else f"({', '.join(shown(x) for x in n.items)})"
 
 class Scope:
     """Names of one block. Blocks attached to `?` share their parent's names, so
@@ -785,9 +819,9 @@ class Lowering:
                 for x in n:
                     walk(x)
             elif isinstance(n, Node):
-                if n.kind == "assign" and n.target.kind == "get" and n.target.rcvr.kind == "self" \
-                        and n.target.name not in inherited + own:
-                    own.append(n.target.name)
+                for t in targets(n.target) if n.kind == "assign" else []:
+                    if t.kind == "get" and t.rcvr.kind == "self" and t.name not in inherited + own:
+                        own.append(t.name)
                 for v in list(n.__dict__.values()):
                     walk(v)
         for m in d.methods:
@@ -875,6 +909,7 @@ class Lowering:
         if self.modules.documented:
             methods.append(self.help_method(d.line, self.class_help(d)))
         written = {m.sel for m in methods if not m.meta}
+        methods += self.comparisons(d.line, written)
         for f in d.own:
             if f not in written:
                 methods.append(self.simple(d.line, f, [], [Node("return", d.line, value=name(d.line, f))]))
@@ -882,6 +917,18 @@ class Lowering:
                 methods.append(self.simple(d.line, f + "=", ["value"], [
                     Node("return", d.line, value=Node("assign", d.line, name=f, value=name(d.line, "value")))]))
         return Node("class", d.line, sup=d.parent, name=self.global_name(d.name), title=d.name, ivars=d.own, cvars=[self.cell_name(d, x) for x in stored], methods=methods)
+
+    def comparisons(self, l, written):
+        """One of < > <= >= is enough, the others follow from it."""
+        me, other = name(l, "self"), name(l, "other")
+        base = next((op for op in ("<", ">", "<=", ">=") if op in written), None)
+        out = []
+        for op in ("<", ">", "<=", ">=") if base else ():
+            if op not in written:
+                strict, turned = (op[1:] == base[1:]), (op[0] == base[0]) != (op[1:] == base[1:])
+                value = send(l, other, base, me) if turned else send(l, me, base, other)
+                out.append(self.simple(l, op, ["other"], [Node("return", l, value=value if strict else send(l, value, "not"))]))
+        return out
 
     def stored_values(self, d):
         """count=: { old, new | new } makes count a value that the class keeps."""
@@ -904,8 +951,8 @@ class Lowering:
             return any(self.assigns_static(v, x, d) for v in n)
         if not isinstance(n, Node):
             return False
-        t = n.target if n.kind in ("assign", "update") else None
-        return bool(t and t.kind == "get" and t.name == x and t.rcvr.kind == "name" and t.rcvr.name in ("Self", d.name)) \
+        return any(t.kind == "get" and t.name == x and t.rcvr.kind == "name" and t.rcvr.name in ("Self", d.name)
+                   for t in (targets(n.target) if n.kind in ("assign", "update") else [])) \
             or any(self.assigns_static(v, x, d) for v in n.__dict__.values())
 
     def cell_name(self, d, x):
@@ -978,7 +1025,7 @@ class Lowering:
         """One side of a choice: a block, or a plain value."""
         if n.kind == "block":
             if n.params:
-                self.fail(n, "the blocks of a condition take no parameters")
+                self.fail(n, "the blocks of a condition take no parameters. For the value of something write |> { x | ... }, for its error !> { e | ... }")
             return self.block(n, scope, True)
         return Node("block", n.line, params=[], temps=[], stmts=[self.expr(n, scope)])
 
@@ -1068,18 +1115,22 @@ class Lowering:
         if len(items) > 120:
             self.fail(n, "a list literal can have at most 120 items")
         return send(n.line, Node("brace", n.line, items=items), "asList")
-    def x_pair(self, n, scope):
-        return send(n.line, name(n.line, "Pair"), "first:second:", self.expr(n.first, scope), self.expr(n.second, scope))
+    def x_tuple(self, n, scope):
+        if len(n.items) > 120:
+            self.fail(n, "a tuple can have at most 120 values")
+        return send(n.line, name(n.line, "Tuple"), "of:", Node("brace", n.line, items=[self.expr(x, scope) for x in n.items]))
     def x_map(self, n, scope):
         if len(n.items) > 60:
             self.fail(n, "a map literal can have at most 60 items")
         items = [self.expr(x, scope) for kv in zip(n.keys, n.items) for x in kv]
-        return send(n.line, name(n.line, "OrderedDictionary"), "of:", Node("brace", n.line, items=items))
+        return send(n.line, name(n.line, "Map"), "of:", Node("brace", n.line, items=items))
     def x_together(self, n, scope):
         l = n.line
-        value = n.value if n.key is None else Node("pair", l, first=n.key, second=n.value)
-        block = self.block(Node("block", l, params=n.names, stmts=[value]), scope)
-        return send(l, name(l, "Builtins"), "listFrom:do:" if n.key is None else "mapFrom:do:",
+        # (a, b) in pairs: the block gets the tuple and takes it apart
+        params = [x.name if x.kind == "name" else f"item{i}'" for i, x in enumerate(n.names)]
+        apart = [Node("assign", l, target=x, value=name(l, p), fresh=True) for x, p in zip(n.names, params) if x.kind != "name"]
+        block = self.block(Node("block", l, params=params, stmts=[*apart, n.value]), scope)
+        return send(l, name(l, "Builtins"), "listFrom:do:",
                     Node("brace", l, items=[self.expr(s, scope) for s in n.sources]), block)
     def x_return(self, n, scope):
         return Node("return", n.line, value=self.expr(n.value, scope) if n.value else lit(n.line, None))
@@ -1111,14 +1162,12 @@ class Lowering:
         return send(l, left, plain[n.op], right)
 
     def x_try(self, n, scope):
-        """first ? step ? step ! handler: each step gets the value before it, and
+        """first |> step |> step !> handler: each step gets the value before it, and
         an error anywhere skips to the handler."""
         l, first = n.line, n.first
-        if self.is_boolean(first):
-            self.fail(n, "a condition has one '?', then an optional '!'. Neither takes a value")
-        for b, what in [(first, None), *((s, "a step") for s in n.steps), (n.handler, "a handler")]:
-            if b and b.kind == "block" and len(b.params) > (1 if what else 0):
-                self.fail(b, f"{what} takes at most one parameter" if what else "a block before '?' or '!' takes no parameters")
+        for b, most, text in [(first, 0, "a block before |> or !> takes no parameters"), (n.handler, 1, "a handler takes at most one parameter")]:
+            if b and b.kind == "block" and len(b.params) > most:
+                self.fail(b, text)
         if first.kind != "block":                   # may turn out to be a process
             value = self.expr(first, Scope(scope, (), True))
             if first.kind == "name":                # a variable may hold a block
@@ -1164,17 +1213,8 @@ class Lowering:
 
     def x_choice(self, n, scope):
         l = n.line
-        if not self.is_boolean(n.cond) and self.named_function(n.then, scope):
-            # readings ? parse. Only the running program knows what readings is.
-            it, inner = name(l, "it'"), Scope(scope, ["it'"], True)
-            then = self.branch(n.then, inner)
-            other = self.branch(n.other, inner) if n.other else self.branch(lit(l, None), inner)
-            pick = send(l, it, "ifTrue:ifFalse:", then, other)
-            pipe = self.flow(l, it, [n.then], n.other, inner)
-            both = send(l, send(l, it, "isChannel"), "ifTrue:ifFalse:",
-                        Node("block", l, params=[], temps=[], stmts=[pipe]),
-                        Node("block", l, params=[], temps=[], stmts=[pick]))
-            return send(l, Node("block", l, params=["it'"], temps=[], stmts=[both]), "value:", self.expr(n.cond, scope))
+        if n.cond.kind == "block":
+            self.fail(n, "a block is no condition. To go on with its value write |> instead of ?")
         cond = self.expr(n.cond, scope)
         then = self.branch(n.then, scope)
         if n.other:
@@ -1183,9 +1223,13 @@ class Lowering:
 
     def x_assign(self, n, scope):
         t, l = n.target, n.line
+        if t.kind == "tuple":
+            return self.take_apart(n, scope)
         if t.kind == "name":
             if n.value.kind == "block":
                 return self.assign(n, t.name, None, scope, n.value)
+            if n.value.kind == "call" and n.value.name == "remember" and n.value.rcvr.kind == "block":
+                self.assign(n, t.name, None, scope)     # this block may call itself too
             return self.assign(n, t.name, self.expr(n.value, scope), scope)
         if t.kind == "index":
             return send(l, self.expr(t.rcvr, scope), "_at:put:", self.expr(t.index, scope), self.expr(n.value, scope))
@@ -1196,17 +1240,40 @@ class Lowering:
             return Node("assign", l, name=self.field(t.name, scope, n), value=self.expr(n.value, scope))
         return send(l, self.expr(t.rcvr, scope), t.name + "=", self.expr(n.value, scope))
 
+    def helper(self, scope, needed=True):
+        """Where a name for something in between can go. A session has no temporaries,
+        only variables, so there a block holds them."""
+        root = scope
+        while root.shared:
+            root = root.parent
+        return Scope(scope) if needed and isinstance(root, SessionScope) else None
+
+    def take_apart(self, n, scope):
+        """(a, b) = value. The whole value is there before a gets its part."""
+        l = n.line
+        block = self.helper(scope)
+        inner, x = block or scope, f"parts{self.updates}'"
+        if not inner.find(x):
+            inner.declare(x)
+        self.updates += 1
+        stmts = [Node("assign", l, name=x, value=self.expr(n.value, scope))]
+        parts = send(l, name(l, x), "parts:", lit(l, len(n.target.items)))
+        for i, t in enumerate(n.target.items, 1):
+            if getattr(n, "fresh", False) and t.kind == "name":        # as parameters are
+                scope.declare(t.name)
+            value = Node("lowered", l, node=send(l, parts if i == 1 else name(l, x), "at:", lit(l, i)))
+            stmts.append(self.expr(Node("assign", l, target=t, value=value, fresh=getattr(n, "fresh", False)), scope))
+        self.updates -= 1
+        run = Node("block", l, params=[], temps=block.temps if block else [], stmts=[*stmts, name(l, x)])
+        return send(l, run, "value")
+
     def x_update(self, n, scope):
         """a[i] += v is a[i] = a[i] + v, but a and i are only computed once."""
         t, l = n.target, n.line
         parts = {"name": [], "get": ["rcvr"], "index": ["rcvr", "index"]}[t.kind]
         parts = [p for p in parts if not self.steady(getattr(t, p))]
         first, again = copy.copy(t), copy.copy(t)
-        root = scope
-        while root.shared:
-            root = root.parent
-        # A session has no temporaries, only variables, so there a block holds them.
-        block = Scope(scope) if parts and isinstance(root, SessionScope) else None
+        block = self.helper(scope, parts)
         inner = block or scope
         self.updates += 1
         for p in parts:

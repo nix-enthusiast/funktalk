@@ -34,7 +34,7 @@ mark: { block |
 
 ## Stops here and gives the block the rest of the work.
 ##
-## There may be no ! or ensure between mark and capture. They belong to one run only.
+## There may be no !> or ensure between mark and capture. They belong to one run only.
 capture: { block |
   here = { block }.outerContext
   calls = []
@@ -46,7 +46,7 @@ capture: { block |
     call = call.sender
   })
   call == nil ? { error("capture needs a mark around it") }
-  blocked ? { error("there is a ! or ensure between mark and capture") }
+  blocked ? { error("there is a !> or ensure between mark and capture") }
   here.cutTo(call)
   block(Rest.init(calls))
 }

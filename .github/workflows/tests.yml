@@ -25,12 +25,8 @@ jobs:
       - uses: cachix/install-nix-action@v32
       - run: nix build .#vm --print-build-logs
       - run: |
-          nix develop .#vm -c bash -c '
+          nix develop .#vm -c bash -ec '
             export HEAP=327680 PAGES=9 FUNK_VM=$PWD/small.wasm
             vm/build.sh small.wasm
-            bin/funk tests/lang.funk
-            bin/funk tests/objects.funk
-            bin/funk tests/ranges.funk
-            bin/funk tests/maps.funk
-            bin/funk tests/texts.funk
+            for t in tests/*.funk; do bin/funk $t; done
             bin/funk tests/tests.st'

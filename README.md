@@ -30,7 +30,7 @@ fib: { n | n < 2 ? n ! fib(n - 1) + fib(n - 2) }
 
 Main: {
   print((1..12).map({ n | fib(n) }))
-  { "forty-two".number } ? { n | print(n) } ! NumberError { e | print("sorry:", e.text) }
+  { "forty-two".number } |> { n | print(n) } !> NumberError { e | print("sorry:", e.text) }
 
   { sleep(0.2); "tea is ready" } & kettle
   print("waiting...")
@@ -47,8 +47,8 @@ tea is ready
 
 - **One idea for code:** functions, methods, loop bodies and error handlers are all
   `{ parameters | body }`.
-- **One idea for choices and errors:** `?` means "that went well" and `!` means "it
-  did not".
+- **Signs instead of keywords:** `?` and `!` are if and else, `|>` hands a value to the
+  next step, and `!>` handles what went wrong on the way.
 - **Processes and channels:** `&` runs a block alongside, `->` sends, `<-` receives.
 - **Small, with a fixed limit:** the VM is about 350 KB, a program about 190 KB, and
   memory never grows past what the VM was built with.

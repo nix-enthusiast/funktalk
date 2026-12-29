@@ -1,0 +1,102 @@
+# Self-checking tests for |> and !>, processes and files: funk tests/steps.funk
+
+class Score {
+  init: { self | self.good = 0; self.bad = 0 }
+  check: { self, name, actual, expected |
+    actual == expected ? { self.good += 1 } ! {
+      self.bad += 1
+      printf("FAIL %s: got %q, wanted %q\n", name, actual, expected)
+    }
+  }
+}
+
+boom: { error("boom") }
+class TooHot is Error {
+  init: { self, degrees | self.degrees = degrees }
+  text: { self | "too hot: " + self.degrees }
+}
+measure: { n | n > 60 ? { error(TooHot.init(n)) } ! n }
+double: { x | x * 2 }
+number: { t | t == "x" ? { error("not a number") } ! t.number }
+
+test_pipelines: { s |
+  # ? and ! on processes
+  { me | ["1", "x", "3"].for({ t | t -> me }) } & texts
+  s.check("pipeline", (texts |> number |> double !> { e | "bad" }).asList(), [2, "bad", 6])
+  { me | 1.to(5).for({ i | i -> me }) } & nums
+  s.check("named step", (nums |> double).asList(), [2, 4, 6, 8, 10])
+  { me | 1.to(3).for({ i | i -> me }) } & nums
+  s.check("block step", (nums |> { n | n + 1 } |> double).asList(), [4, 6, 8])
+  { me | 4 -> me; nil -> me; 5 -> me } & nums
+  s.check("nil is a value", nums.asList(), [4, nil, 5])
+  { me | 0 -> me; 2 -> me } & nums
+  s.check("handler rests", (nums |> { n | 10 / n } |> { n | n + 1 } !> { e | e.text }).asList(), ["division by zero", 6])
+  { me | 0 -> me; 2 -> me } & nums
+  s.check("recover and go on", (nums |> { n | 10 / n } !> 100 |> double).asList(), [200, 10])
+  { me | 0 -> me } & nums
+  s.check("no handler", (<- (nums |> { n | 10 / n } |> double)) !> { e | e.text }, "division by zero")
+  { me | 0 -> me } & nums
+  s.check("handler fails", (<- (nums |> { n | 10 / n } !> { e | error("worse") })) !> { e | e.text }, "worse")
+  { me | [20, 90, 0].for({ n | n -> me }) } & temps
+  s.check("kinds in a pipeline", (temps |> measure |> { n | 10 / n } !> TooHot { "hot" } !> ZeroDivide { "zero" }).asList(), [0.5, "hot", "zero"])
+  { nil.foo } & job
+  s.check("bug in a job", { (<- job) !> 0 } !> Bug { e | e.text }, "nil has no foo")
+  { boom() } & job
+  s.check("job error", (<- job) !> { e | e.text }, "boom")
+  { me | 1.to(1000).for({ i | i -> me }) } & many
+  s.check("more than fits", (many |> { n | n * 2 }).asList().reduce(0, { p, q | p + q }), 1001000)
+  yes = true
+  s.check("values through steps", [5 |> double |> { x | x + 1 }, 3 > 2 |> { x | not x }, false |> { v | "went well" } !> "failed", { nil } |> { v | "ok" }], [11, false, "went well", "ok"])
+  s.check("steps inside a choice", [yes ? "7".number !> 0 ! "x".number !> 0, not yes ? 1 ! "x".number !> 0, (1, 2) |> { a, b | a + b }], [7, 0, 3])
+  s.check("still a condition", [(yes ? double) is nil, yes ? 1 ! 2], [false, 1])
+  { me | 1.to(3).for({ i | i -> me }) } & nums
+  seen = 0
+  nums.for({ n | seen = seen + n })
+  s.check("for", seen, 6)
+}
+
+test_world: { s |
+  # fairness: none of these loops ever waits
+  spins = 0
+  going = true
+  { { going }.while({ spins = spins + 1 }) } &
+  before = spins
+  sleep(0.05)
+  s.check("sleeper wakes up", spins > before, true)
+  ticks = 0
+  { { going }.while({ ticks = ticks + 1 }) } &
+  sleep(0.1)
+  going = false
+  s.check("both loops ran", spins > 1000 and ticks > 1000, true)
+  busy = { n | k = 0; { k < n }.while({ k = k + 1 }); k }
+  order = []
+  { busy(3000000); order.add("long") } & long_job
+  { busy(1000); order.add("short") } & short_job
+  <- long_job
+  <- short_job
+  s.check("short job is not held up", order, ["short", "long"])
+
+  # files
+  write("t.txt", "one\ntwo\n")
+  append("t.txt", "three")
+  s.check("read", read("t.txt"), "one\ntwo\nthree")
+  s.check("lines", read("t.txt").lines, ["one", "two", "three"])
+  s.check("empty lines", "a\n\nb\n".lines, ["a", "", "b"])
+  write("t.txt", "")
+  s.check("empty file", read("t.txt"), "")
+  s.check("missing file", read("nope.txt") !> { e | e.text }, "cannot read nope.txt: No such file or directory")
+  s.check("bad folder", write("no/such.txt", "x") !> { e | e.text }, "cannot write no/such.txt: No such file or directory")
+  s.check("outside", read("../secret") !> "refused", "refused")
+  big = "0123456789abcdef".split("x")[1]
+  6.times({ big = big + big })
+  50.times({ write("t.txt", big); read("t.txt") == big ? nil ! { s.check("file round", 1, 2) } })
+  s.check("big file", read("t.txt").size, 1024)
+}
+
+Main: {
+  s = Score.init()
+  test_pipelines(s)
+  test_world(s)
+  print(s.good, "passed,", s.bad, "failed")
+  s.bad > 0 ? { System.exit(1) }
+}

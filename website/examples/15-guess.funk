@@ -4,7 +4,7 @@ secret = std.random.generator().int(1, 10)
 tries = 0
 guess = 0
 { guess != secret }.while({
-  guess = input("A number from 1 to 10: ").number ! 0
+  guess = input("A number from 1 to 10: ").number !> 0
   tries += 1
   guess < secret ? { print("higher") }
   guess > secret ? { print("lower") }

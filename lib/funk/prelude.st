@@ -3,7 +3,7 @@
 
 "Kinds of errors. Error is for things that can go wrong in a correct program. Bug
  is for mistakes in the program itself, and is not an Error, so that a plain
- ! { ... } cannot hide one."
+ !> { ... } cannot hide one."
 Exception subclass: Bug [ isResumable [ ^ false ] ]
 Error subclass: FileError [ ]
 Error subclass: IndexError [ ]
@@ -151,11 +151,11 @@ Object extend [
     "Each name and its value, as others see it: a getter of your own decides."
     fields [
         | all |
-        all := OrderedDictionary new.
+        all := Map new.
         self class fieldNames do: [:each | all at: each put: (self perform: (self class selectorNamed: each))].
         ^ all
     ]
-    "For  first ? step : run blocks, take anything else as it is."
+    "For  first |> step : run blocks, take anything else as it is."
     attempt [ ^ self ]
     valueAfter: value [ ^ self ]
     doesNotUnderstand: aMessage [
@@ -209,7 +209,7 @@ Behavior extend [
     "What an object of this class starts with. The class has no values, only the objects."
     fields [
         | all |
-        all := OrderedDictionary new.
+        all := Map new.
         self fieldNames do: [:each | all at: each put: nil].
         ^ all
     ]
@@ -236,8 +236,14 @@ Behavior extend [
 Block extend [
     valueWithArguments: values [
         <primitive: 206>
-        ^ Bug new receiver: self; signal:
-            'this block takes ' , self numArgs printString , ' values, not ' , values size printString
+        | parts |
+        (self numArgs > 1 and: [values size = 1 and: [(values at: 1) class == Tuple]]) ifTrue: [
+            parts := (values at: 1) items.
+            parts size = self numArgs ifTrue: [^ self valueWithArguments: parts].
+            ^ Bug new receiver: self; signal: 'this block takes ' , self numArgs printString , ' values, but ' ,
+                (values at: 1) text , ' has ' , parts size printString].
+        ^ Bug new receiver: self; signal: 'this block takes ' , self numArgs printString ,
+            (self numArgs = 1 ifTrue: [' value'] ifFalse: [' values']) , ', not ' , values size printString
     ]
 ]
 UndefinedObject extend [ text [ ^ 'nil' ] kindText [ ^ 'nil' ] ]
@@ -560,30 +566,68 @@ OrderedCollection extend [
     ]
     hash [ ^ self size ]
 ]
-"(a, b)"
-Object subclass: Pair [
-    | first second |
-    Pair class >> first: a second: b [ ^ self new first: a second: b ]
-    first: a second: b [ first := a. second := b ]
-    first [ ^ first ]
-    second [ ^ second ]
+"(a, b), (a, b, c) and so on. They never change. A block with several parameters takes one apart."
+SequenceableCollection subclass: Tuple [
+    | items |
+    Tuple class >> of: anArray [ ^ self basicNew setItems: anArray ]
+    setItems: anArray [ items := anArray ]
+    items [ ^ items ]
+    parts: count [ ^ count = items size ifTrue: [items] ifFalse: [self notParts: count] ]
+    size [ ^ items size ]
     at: index [
-        index = 1 ifTrue: [^ first].
-        index = 2 ifTrue: [^ second].
-        ^ self noItem: index
+        index class == Range ifTrue: [^ index partOf: self].
+        (index isInteger and: [index >= 1 and: [index <= items size]]) ifFalse: [^ self noItem: index].
+        ^ items at: index
     ]
-    size [ ^ 2 ]
-    = other [ ^ other class == Pair and: [first = other first and: [second = other second]] ]
-    hash [ ^ first hash bitXor: second hash ]
-    text [ ^ '(' , first repr , ', ' , second repr , ')' ]
+    at: index put: value [ ^ Bug new receiver: self; signal: 'a tuple cannot be changed, but you can make a new one' ]
+    do: aBlock [ items do: aBlock ]
+    first [ ^ items at: 1 ]
+    second [ ^ items at: 2 ]
+    last [ ^ items at: items size ]
+    = other [
+        (other class == Tuple and: [other size = items size]) ifFalse: [^ false].
+        1 to: items size do: [:i | (items at: i) = (other at: i) ifFalse: [^ false]].
+        ^ true
+    ]
+    hash [
+        | hash |
+        hash := items size.
+        items do: [:each | hash := (hash * 31 bitXor: each hash) bitAnd: 16rFFFFFF].
+        ^ hash
+    ]
+    copy [ ^ self ]
+    text [ ^ '(' , (((items collect: [:each | each repr]) asList) join: ', ') , ')' ]
+    "In a map: the first value is the key. With more than two, the rest is a tuple too."
+    rest [ ^ items size = 2 ifTrue: [items at: 2] ifFalse: [Tuple of: (items copyFrom: 2 to: items size)] ]
+]
+Object extend [
+    "(a, b) = value"
+    parts: count [ ^ self notParts: count ]
+    notParts: count [
+        ^ Bug new receiver: self; signal: 'there are ' , count printString , ' names, but ' , self repr ,
+            (((self isKindOf: OrderedCollection) or: [self class == Tuple]) ifTrue: [' has ' , self size printString] ifFalse: [' is no tuple or list'])
+    ]
+    "Each item as a loop sees it: the letters of a text, the tuples of a map."
+    _do: aBlock [ ^ self for: aBlock ]
+]
+Collection extend [
+    _do: aBlock [ self do: aBlock ]
+    "From tuples: (key, value). If a key comes twice, the last one stays."
+    toMap [
+        | map |
+        map := Map new.
+        self do: [:each | map addTuple: each].
+        ^ map
+    ]
+]
+OrderedCollection extend [
+    parts: count [ ^ count = self size ifTrue: [self] ifFalse: [self notParts: count] ]
 ]
 Builtins extend [
     "[a in list, b in other | ...]. Side by side, up to the end of the shortest."
     Builtins class >> from: sources do: aBlock into: answer [
         | lists count |
-        sources size = 1 ifTrue: [^ ((sources at: 1) isKindOf: String)
-            ifTrue: [(sources at: 1) lettersDo: [:each | answer value: (aBlock value: each)]]
-            ifFalse: [(sources at: 1) do: [:each | answer value: (aBlock value: each)]]].
+        sources size = 1 ifTrue: [^ (sources at: 1) _do: [:each | answer value: (aBlock value: each)]].
         count := nil.
         sources do: [:each |
             (each class == Range and: [each end isNil]) ifFalse: [
@@ -599,40 +643,47 @@ Builtins extend [
         self from: sources do: aBlock into: [:each | list add: each].
         ^ list
     ]
-    Builtins class >> mapFrom: sources do: aBlock [
-        | map |
-        map := OrderedDictionary new.
-        self from: sources do: aBlock into: [:each | map at: each first put: each second].
-        ^ map
-    ]
 ]
 Dictionary extend [
     has: key [ ^ self includesKey: key ]
-    "With another dictionary or a pair. Both stay as they are."
+    "With another map or a tuple. Both stay as they are."
     + other [
         | new |
-        new := OrderedDictionary new.
+        new := Map new.
         self associationsDo: [:each | new at: each key put: each value].
-        other class == Pair ifTrue: [new at: other first put: other second. ^ new].
+        other class == Tuple ifTrue: [new addTuple: other. ^ new].
         (other isKindOf: Dictionary) ifFalse: [
-            ^ Bug new receiver: self; signal: 'a map takes + with a map or a pair, not with ' , other repr].
+            ^ Bug new receiver: self; signal: 'a map takes + with a map or a tuple, not with ' , other repr].
         other associationsDo: [:each | new at: each key put: each value].
         ^ new
     ]
 ]
 Dictionary extend [
-    "With two parameters the block gets the key too."
+    "Loops get (key, value), so a block with two parameters gets both."
     for: aBlock [
-        aBlock numArgs = 2 ifFalse: [^ super for: aBlock].
-        self associationsDo: [:each | aBlock value: each key value: each value].
+        aBlock numArgs = 2
+            ifTrue: [self associationsDo: [:each | aBlock value: each key value: each value]]
+            ifFalse: [self associationsDo: [:each | aBlock value: (Tuple of: {each key. each value})]].
         ^ nil
     ]
-    map: aBlock [
+    _do: aBlock [ self for: aBlock ]
+    asList [
         | list |
-        aBlock numArgs = 2 ifFalse: [^ super map: aBlock].
-        list := OrderedCollection new.
-        self associationsDo: [:each | list add: (aBlock value: each key value: each value)].
+        list := OrderedCollection new: (self size max: 4).
+        self for: [:each | list add: each].
         ^ list
+    ]
+    map: aBlock [ ^ self asList map: aBlock ]
+    filter: aBlock [ ^ self asList filter: aBlock ]
+    reduce: start _: aBlock [ ^ self asList reduce: start _: aBlock ]
+    any: aBlock [ ^ self asList any: aBlock ]
+    all: aBlock [ ^ self asList all: aBlock ]
+    toMap [ ^ self copy ]
+    remove: key [ ^ self removeKey: key ifAbsent: [KeyError new receiver: self; signal: 'no key ' , key repr] ]
+    addTuple: thing [
+        (thing class == Tuple) ifFalse: [
+            ^ Bug new receiver: self; signal: 'a map is made from tuples such as (key, value), not from ' , thing repr].
+        ^ self at: thing first put: thing rest
     ]
     values [
         | list |
@@ -682,7 +733,20 @@ String extend [
     bytesOrder: other [ <primitive: 'primitiveOrder:' module: 'TextPlugin'> ^ self compare: self with: other collated: AsciiOrder ]
     find: part from: byte [ <primitive: 'primitiveFind:from:' module: 'TextPlugin'> ^ 0 ]
     are: kind [ <primitive: 'primitiveIs:' module: 'TextPlugin'> ^ false ]
-    code [ <primitive: 'primitiveCode' module: 'TextPlugin'> ^ Bug new receiver: self; signal: self repr , ' does not start with a letter' ]
+    codeAt: byte [ <primitive: 'primitiveCodeAt:' module: 'TextPlugin'> ^ nil ]
+    "Unicode numbers. What looks like one letter may be several of them, so codes has them all."
+    code [ ^ (self codeAt: 1) ifNil: [Bug new receiver: self; signal: self repr , ' does not start with a letter'] ]
+    codes [
+        | list byte code |
+        list := OrderedCollection new: (self size max: 4).
+        byte := 1.
+        [byte <= self size] whileTrue: [
+            code := self codeAt: byte.
+            code isNil ifTrue: [^ Error new receiver: self; signal: 'these bytes are not a text in UTF-8'].
+            list add: code.
+            byte := byte + (code < 128 ifTrue: [1] ifFalse: [code < 2048 ifTrue: [2] ifFalse: [code < 65536 ifTrue: [3] ifFalse: [4]]])].
+        ^ list
+    ]
 
     _at: index [
         | letter |
@@ -699,6 +763,7 @@ String extend [
     _first [ ^ self _at: 1 ]
     _last [ ^ self _at: (self _size max: 1) ]
     letters: from to: to [ ^ Builtins room: [self from: from to: to] ]
+    _do: aBlock [ self lettersDo: aBlock ]
     lettersDo: aBlock [
         | byte size letter |
         byte := 1.
@@ -924,9 +989,16 @@ Object subclass: StoredValue [
 ]
 
 "Goes through its keys in the order in which they came."
-Dictionary subclass: OrderedDictionary [
-    | order |
-    OrderedDictionary class >> of: items [
+Dictionary subclass: Map [
+    | order limit |
+    "Has room for so many keys and takes no more."
+    Map class >> fixed: count [
+        (count isInteger and: [count >= 0]) ifFalse: [^ Bug signal: 'Map.fixed takes a number of keys, not ' , count repr].
+        ^ (self new: (count max: 1)) limit: count
+    ]
+    limit: count [ limit := count ]
+    limit [ ^ limit ]
+    Map class >> of: items [
         | new |
         new := self new.
         1 to: items size by: 2 do: [:i | new at: (items at: i) put: (items at: i + 1)].
@@ -938,7 +1010,10 @@ Dictionary subclass: OrderedDictionary [
     associationsDo: aBlock [ self keys do: [:each | aBlock value: (self associationAt: each)] ]
     at: key put: value [
         order isNil ifTrue: [order := OrderedCollection new].
-        (self includesKey: key) ifFalse: [order add: key].
+        (self includesKey: key) ifFalse: [
+            (limit notNil and: [order size >= limit]) ifTrue: [
+                ^ Error new receiver: self; signal: 'no room for the key ' , key repr , ', this map holds ' , limit printString].
+            order add: key].
         ^ super at: key put: value
     ]
     removeKey: key ifAbsent: aBlock [
@@ -946,11 +1021,54 @@ Dictionary subclass: OrderedDictionary [
         order remove: key.
         ^ super removeKey: key ifAbsent: aBlock
     ]
+    removeOldest [ super removeKey: order removeFirst ifAbsent: [nil] ]
     copy [
         | new |
-        new := self class new.
+        new := limit isNil ifTrue: [self class new] ifFalse: [self class fixed: limit].
         self associationsDo: [:each | new at: each key put: each value].
         ^ new
+    ]
+]
+
+"What block.remember() answers. It is called like the block, but calculates each answer
+ only once. The key is what it was called with, a tuple if that are several values."
+Object subclass: Remembering [
+    | block known limit |
+    Remembering class >> block: aBlock limit: count [ ^ self basicNew setBlock: aBlock limit: count ]
+    setBlock: aBlock limit: count [ block := aBlock. known := Map new. limit := count ]
+    numArgs [ ^ block numArgs ]
+    value [ ^ self valueWithArguments: #() ]
+    value: a [ ^ self valueWithArguments: {a} ]
+    value: a value: b [ ^ self valueWithArguments: {a. b} ]
+    valueWithArguments: values [
+        | key answer |
+        (values size = 1 and: [block numArgs > 1 and: [(values at: 1) class == Tuple]]) ifTrue: [
+            ^ self valueWithArguments: (values at: 1) items].
+        "A list may change later, so the key is a copy."
+        key := values collect: [:each | (each isKindOf: OrderedCollection) ifTrue: [each asList] ifFalse: [each]].
+        key := key size = 1 ifTrue: [key at: 1] ifFalse: [Tuple of: key].
+        (known includesKey: key) ifTrue: [^ known at: key].
+        answer := block valueWithArguments: values.
+        (limit notNil and: [known size >= limit and: [(known includesKey: key) not]]) ifTrue: [known removeOldest].
+        ^ known at: key put: answer
+    ]
+    attempt [ ^ self numArgs = 0 ifTrue: [self value] ifFalse: [self] ]
+    valueAfter: value [ ^ self numArgs = 0 ifTrue: [self value] ifFalse: [self value: value] ]
+    at: key [ ^ known at: key ]
+    has: key [ ^ known includesKey: key ]
+    size [ ^ known size ]
+    "The answers so far, as a map of its own."
+    known [ ^ known copy ]
+    forget [ known := Map new. ^ nil ]
+    text [ ^ 'a block that remembers' ]
+    kindText [ ^ self text ]
+]
+Block extend [
+    remember [ ^ Remembering block: self limit: nil ]
+    "Keeps the newest answers only."
+    remember: count [
+        (count isInteger and: [count >= 1]) ifFalse: [^ Bug new receiver: self; signal: 'remember takes a number of answers, not ' , count repr].
+        ^ Remembering block: self limit: count
     ]
 ]
 
@@ -971,7 +1089,7 @@ Object subclass: Open [
         setter notNil ifTrue: [^ self perform: setter with: value].
         (self class selectorNamed: name) notNil ifTrue: [
             ^ Bug new receiver: self; signal: self kindText , ' has a method ' , name , ' already'].
-        added isNil ifTrue: [added := OrderedDictionary new].
+        added isNil ifTrue: [added := Map new].
         ^ added at: name copy put: value
     ]
     getField: name [
@@ -1034,7 +1152,7 @@ Object subclass: Channel [
     kindText [ ^ 'a process' ]
     text [ ^ 'a process' ]
     mustBeBoolean [
-        ^ Bug new receiver: self; signal: 'a step for a process takes its values: { x | ... }'
+        ^ Bug new receiver: self; signal: 'a process is no condition. To do something with its values write |>'
     ]
 
     post: value [ outgoing put: value. ^ value ]
@@ -1077,7 +1195,7 @@ Object subclass: Channel [
         ^ nil
     ]
 
-    "start ? step ? step ! kind { handler }"
+    "start |> step |> step !> kind { handler }"
     Channel class >> flow: start steps: steps kind: kind handler: handler [
         | run |
         run := [ | value |

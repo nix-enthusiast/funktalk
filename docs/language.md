@@ -11,7 +11,7 @@ do is a message. Almost all syntax is one thing: the block, `{ parameters | body
     }
 
 A line ends a statement, unless it stops at an operator, sits inside `( )` or
-`[ ]`, or the next line starts with `.`, `?`, `!`, `and`, `or` or `xor`. A `;`
+`[ ]`, or the next line starts with `.`, `?`, `!`, `|>`, `!>`, `and`, `or` or `xor`. A `;`
 also separates statements. [The tour](tutorial.md) is a gentler start than this page.
 
 | Elsewhere | Here |
@@ -23,7 +23,7 @@ also separates statements. [The tour](tutorial.md) is a gentler start than this 
 | `while (a)` | `{ a }.while({ ... })` |
 | `while (true)` | `(1..).for({ i \| ... })` |
 | `break` | `return`, in a function around the loop |
-| `try`, `catch` | `{ ... } ! { e \| ... }` |
+| `try`, `catch` | `{ ... } !> { e \| ... }` |
 | `switch` | a chain of `? !`, or a map: `["a": 1, "b": 2][x]` |
 
 Run it with `funk program.funk`. `funk` alone opens a prompt that remembers what you
@@ -44,35 +44,37 @@ to `?`, and the test of a `while`, share the names around them.
 items, `counts[next()] += 1`, where `next()` runs once. So do `-=` `*=` `/=` `//=` `%=`
 `^=` `<<=` and `>>=`. Your own operators work with them too.
 
-## Choices and errors: `?` and `!`
+## Choices: `?` and `!`
 
-`?` means "if that went well" and `!` means "if it did not". After a condition
-that is if and else:
+`?` is if and `!` is else. The condition is `true` or `false`, nothing else:
 
     n < 0 ? { return "negative" }
     size = n > 100 ? "big" ! "small"
 
-After a block, "went well" means it finished without an error, whatever its value
-was. Each step receives the value before it, and an error anywhere skips the
-remaining steps:
+## Steps and errors: `|>` and `!>`
 
-    { 1 + <- net } ? { x | x ^ 2 } ? { y | print(y) } ! { e | eprint("oops: %e", e) }
+`|>` gives a value to the next step, and `!>` says what happens if something goes wrong
+on the way. An error anywhere skips the remaining steps:
 
-A call works like a block when a step or handler takes a parameter, or when there
-is only a `!`:
+    text |> parse |> print
+    n = parse(text) !> 0
+    { 1 + <- net } |> { x | x ^ 2 } |> { y | print(y) } !> { e | eprint("oops: %e", e) }
 
-    parse(text) ? { n | print(n) } ! { e | print("not a number") }
-    n = parse(text) ! 0
+At the start of the line a block runs and any other value is taken as it is, even `false`
+and `nil`. A step can be a block or the name of a function. A step with several parameters
+takes a tuple apart: `(1, 2) |> { a, b | a + b }`.
+
+Both bind more tightly than `?` and `!`, so a side of a choice can have its own steps. For
+the whole choice use parentheses: `(n > 100 ? "big" ! "small") |> print`.
 
 After a process, the steps run on every value it sends. Each step is a process of
 its own, and the result is one too. When a step fails, the rest of the line lets
-that value pass and `!` decides what comes out instead:
+that value pass and `!>` decides what comes out instead:
 
-    results = readings ? parse ? check ! { e | "bad: " + e.text }
+    results = readings |> parse |> check !> { e | "bad: " + e.text }
     results.for({ r | print(r) })
 
-A step can be a block or the name of a function. Without a `!`, the error comes up
-where the value is received.
+Without a `!>`, the error comes up where the value is received.
 
 Raise one with `error("message")`, or make your own kinds:
 
@@ -82,13 +84,13 @@ Raise one with `error("message")`, or make your own kinds:
     }
     error(TooHot.init(90))
 
-A name after `!` handles that kind and everything derived from it. The first one
+A name after `!>` handles that kind and everything derived from it. The first one
 that fits is used, and other errors go on to whoever called:
 
     settings = load("app.txt")
-      ! FileError { defaults }
-      ! TooHot { e | e.degrees }
-      ! { e | error("cannot start: " + e.text) }
+      !> FileError { defaults }
+      !> TooHot { e | e.degrees }
+      !> { e | error("cannot start: " + e.text) }
 
 | Kind | Raised by |
 |---|---|
@@ -99,10 +101,10 @@ that fits is used, and other errors go on to whoever called:
 | `ZeroDivide` | `/` `//` `%` |
 | `ChannelError` | sending to or receiving from a process that has ended |
 
-**A plain `!` handles every `Error`, but no `Bug`.** Bugs are mistakes in the program:
+**A plain `!>` handles every `Error`, but no `Bug`.** Bugs are mistakes in the program:
 a method that does not exist, `1 + nil`, a condition that is not a Boolean. They
-stop the program with a trace, so a typo cannot hide behind `! 0`. Where nothing may
-get past, write `! Bug { ... }` as well, or `! Exception { ... }` for both.
+stop the program with a trace, so a typo cannot hide behind `!> 0`. Where nothing may
+get past, write `!> Bug { ... }` as well, or `!> Exception { ... }` for both.
 
 In a handler, `e.text` is the message and `e.cause` the error that was being handled
 when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too.
@@ -113,6 +115,7 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
 | | |
 |---|---|
 | `?` `!` | choice |
+| `\|>` `!>` | next step, error |
 | `or`, then `xor`, then `and` | logical on Booleans, bitwise on integers |
 | `not` | the same |
 | `==` `!=` `<` `>` `<=` `>=` `is` | `is` asks for the very same object |
@@ -184,8 +187,8 @@ Without `count=` there, nothing can change `count`.
 ### Operators of your own
 
 Name a method like the operator: `+: { self, other | ... }`. These work: `+ - * / // % ^ ==
-!= < > <= >= << >>`. `a += b` uses your `+`. `!=` follows `==` by itself, but `<`
-does not give you `>`.
+!= < > <= >= << >>`. `a += b` uses your `+`. `!=` follows from `==`. One of `<` `>` `<=` `>=`
+is enough, the other three follow from it, and then `sorted` works too.
 
 ### Open classes
 
@@ -221,6 +224,7 @@ Lists also have `size contains any all join reversed sorted remove first last`, 
 
     [x in 1..5 | x * x]
     [i in 1.., x in list | (i, x)]
+    [(name, age) in people | name]        # takes tuples apart
 
 ## Texts
 
@@ -234,10 +238,12 @@ contain a `'`. Both give the same kind of text, and both may have several lines:
 
 A `\` at the end of a line in `"..."` joins it with the next one.
 
-Texts count letters, whatever their size: `$"çay"` is 3, `"çay"[1]` is `"ç"`. They never
-change, `+` makes a new one. They have `upper lower split lines number size contains
+Texts count letters as you see them: `$"çay"` is 3, `"çay"[1]` is `"ç"` and `$"🤷🏻‍♂️"` is 1, even
+if Unicode needs five numbers for it. Texts never change, `+` makes a new one. They have `upper lower split lines number size contains
 reversed letters isLetter isDigit isSpace`. `"ç".bytes` has the bytes in UTF-8 and
-`bytes.decode` turns them back. `"ç".code` is 231 and `231.letter` is `"ç"`.
+`bytes.decode` turns them back. `"ç".code` is 231 and `231.letter` is `"ç"`. `"❤️".codes` has
+all numbers of a text, `[10084, 65039]`. Texts are equal if these are the same, so a `ç` made
+from `c` and a separate `¸` looks the same but is not equal to `"ç"`.
 
 ## Ranges
 
@@ -250,7 +256,7 @@ A range goes from one end to the other, both included:
 
 `..` binds more loosely than `+` and more tightly than `==`: `1..n + 1` ends at `n + 1`.
 A range without an end works with `for`, `has` and `take`. Every class that has `+` and
-`<=` can be an end. Add `first`, where `..x` starts, and `step`, for when none is given:
+`<=` or `<` can be an end. Add `first`, where `..x` starts, and `step`, for when none is given:
 
     class Time {
       init: { self, time | self.time = time }
@@ -262,7 +268,27 @@ A range without an end works with `for`, `has` and `take`. Every class that has 
     }
     (Time.init(60)..Time.init(360):60).for({ t | printf("%d ", t) })
 
-## Maps and pairs
+## Tuples
+
+`(a, b)` is a tuple. It has two or more values and never changes, so it is good for things
+that belong together, as a key, and to answer several things at once:
+
+    min_max: { list | (list.sorted.first, list.sorted.last) }
+    (low, high) = min_max([3, 1, 2])
+    (a, b) = (b, a)
+    t = (1, 4, 5)
+    t[1]     t[2..]     $t     t.first     t.last
+
+A block with several parameters takes a tuple apart, wherever it is called:
+
+    sums = [a in 1..3, b in 4..6 | (a, b, a + b)]
+    sums.for({ a, b, s | printf("%d + %d = %d\n", a, b, s) })
+    sums.map({ t | t[3] })                # with one parameter it gets the whole tuple
+
+The number of names has to fit, everything else is a `Bug`. `(a, b) = ...` also takes a
+list, and any place that `=` can fill: `(self.x, list[1]) = (1, 2)`.
+
+## Maps
 
 Maps have a key for each value, in the order in which they came:
 
@@ -270,15 +296,35 @@ Maps have a key for each value, in the order in which they came:
     ages["Ann"]                           # a KeyError if it is not there
     ages.has("Bo")                        # asks for a key
     ages["Cy"] = 41                       # changes it
-    more = ages + ("Di", 7)               # a new one, with a pair or another map
-    ages.for({ name, age | ... })         # map takes two parameters as well
+    ages.remove("Cy")                     # answers what it was, or a KeyError
+    more = ages + ("Di", 7)               # a new one, with a tuple or another map
+    ages.for({ name, age | ... })         # so do map, filter, any and all
     ages.keys     ages.values     $ages
-    [name in names, age in numbers | name: age]
+
+Loops go over the tuples `(key, value)`. From tuples back to a map is `toMap()`. If a key
+comes twice the last one stays, and of longer tuples the rest becomes a tuple:
+
+    [name in names, age in numbers | (name, age)].toMap()
+    ages.filter({ name, age | age > 26 }).toMap()
+    [(1, 4, 7), (2, 5, 8)].toMap()        # [1: (4, 7), 2: (5, 8)]
+
+`Map.init()` is another way to write `[:]`. `Map.fixed(4)` has room for four keys, and a fifth
+one is an error.
 
 The key is a value too: `[x: 1]` uses what is in `x`. A range as a key needs parentheses,
 `[(1..3): "low"]`, because its colon would be a step.
 
-`(a, b)` is a pair, with `first` and `second`.
+## Remembering answers
+
+`block.remember()` answers a block that calculates each answer only once:
+
+    fib = { n | n < 2 ? n ! fib(n - 1) + fib(n - 2) }.remember()
+    fib(80)          # at once
+    fib[80]          # only looks it up, a KeyError if it is not known
+    fib.has(81)     fib.known     $fib     fib.forget()
+
+With several parameters the key is a tuple. `remember(100)` keeps the newest 100 answers. Use
+it for blocks that always answer the same for the same values.
 
 ## Atoms
 
@@ -330,7 +376,7 @@ A block without a parameter sends its value when it finishes:
 
 `job.for({ x | ... })` handles everything a process sends until it ends, and
 `job.asList()` collects it. An error in the job comes up at `<- job`, so
-`(<- job) ! { e | ... }` handles it. Errors nobody receives are printed at the end.
+`(<- job) !> { e | ... }` handles it. Errors nobody receives are printed at the end.
 
 Processes share the time fairly, in slices of about 5 ms, even if one never waits.
 A switch can happen at any call, so give each piece of data one owner and send
@@ -340,7 +386,7 @@ stops with an error.
 
 ## Files and keyboard
 
-    text = read("notes.txt") ! ""
+    text = read("notes.txt") !> ""
     write("notes.txt", "new contents\n")
     append("notes.txt", "one more line\n")
     name = input("Your name: ")    # nil when there is no more input
@@ -364,7 +410,7 @@ from the file.
 
     tool = load("tool.image")           # made by save, or by disco build
     tool.run(["an argument"])           # runs it, then goes on here
-    tool.run() ! ImageError { e | print(e.text) }       # it failed
+    tool.run() !> ImageError { e | print(e.text) }       # it failed
     tool.open()                         # leaves this program for good
 
 This program stands still while the other one runs, all its processes too. An
@@ -381,7 +427,7 @@ current folder.
     Main: { print(std.math.gcd(12, 18), net.hello()) }
 
 A module is an object. `net.hello()` calls a function in it, `net.Client.init()`
-uses a class, and `class Mine is net.Client` and `! net.Timeout { ... }` work too.
+uses a class, and `class Mine is net.Client` and `!> net.Timeout { ... }` work too.
 `net.hello` without `( )` is the function as a value, if it takes parameters, and
 calls it if it takes none. Everything a file defines or includes can be reached
 from outside, except its `Main`.
@@ -410,7 +456,7 @@ as you like. What the block answers is what `mark` answers:
     co.mark({ 1 + co.capture({ rest | 7 }) })                               # 7
     co.mark({ [co.choose([1, 2]) * co.choose([10, 20])] })                  # [10, 20, 20, 40]
 
-`choose` goes on with every item and joins the lists that come out. There may be no `!`
+`choose` goes on with every item and joins the lists that come out. There may be no `!>`
 or `ensure` between `mark` and `capture`. Lists and objects are not copied, so all runs
 see the same ones. `examples/continuations.funk` has more.
 

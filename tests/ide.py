@@ -154,7 +154,7 @@ with tempfile.TemporaryDirectory() as d:
         sys.path.insert(0, sys.argv[1] + "/tools")
         import session
         fresh = open(sys.argv[1] + "/fresh.image", "rb").read()
-        text = b'include("std"); class Time { }; print([a in [1], b in [2] | a: b])'
+        text = b'include("std"); class Time { }; print([a in [1], b in [2] | (a, b)].toMap())'
         ok, what, image = session.answer(struct.pack("<I", len(text)) + text + fresh, session.library(fresh), 1 << 20)
         print(ok, what, len(image) > len(fresh))""", alone], capture_output=True, text=True, cwd=d)
     check("the compiler of the website without a server", (r.stdout, r.stderr), ("True ['Time'] True\n", ""))
