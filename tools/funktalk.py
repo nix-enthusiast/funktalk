@@ -1497,8 +1497,9 @@ class Session(Lowering):
             self.whole(line, ref)
             self.img.set_global(self.INCLUDE + x, self.img.literal(
                 ref.module.id + (f"\n{ref.name}" if ref.kind != "module" else "")))
-        if "std" in self.modules.found:         # later inputs may want any of it
-            self.modules.found["std"].whole()
+        for id in modules.LIBRARY:              # later inputs may want any of it
+            if id in self.modules.found:
+                self.modules.found[id].whole()
         units = modules.parents_first(units + self.modules.units())
         for d in classes:                       # a new version replaces the old one
             self.img.named.pop(self.global_name(d.name), None)

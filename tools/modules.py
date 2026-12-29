@@ -46,23 +46,36 @@ class SourceModule(Module):
         return f.include(name) if name in f.includes else None
 
 class Folder(Module):
-    """std, or core. Its files are only loaded when somebody asks for them. In the image core
-    is a part of std and has no module of its own."""
-    def __init__(self, title, registry, whole=None):
-        super().__init__("std")
-        self.title, self.registry, self.parts = title, registry, whole.parts if whole else {}
-        self.files = {p.stem: p for folder in LIBRARY[title] for p in folder.glob("*.funk")}
+    """core or std. Their files are only loaded when somebody asks for them. std.math and
+    core.math are the same module."""
+    def __init__(self, id, registry):
+        super().__init__(id)
+        self.registry, self.parts = registry, {}
+        self.files = {p.stem: p for folder in LIBRARY[id] for p in folder.glob("*.funk")}
     def names(self):
         return sorted(self.files)
     def member(self, name):
         if name not in self.parts:
             if name not in self.names():
                 return None
-            self.parts[name] = self.registry.load(self.files[name], f"{self.id}/{name}")
+            file = self.files[name]
+            id = f"{file.parent.name}/{name}"
+            self.parts[name] = self.registry.in_image(id) or self.registry.load(file, id)
         return Ref("module", self.parts[name])
     def whole(self):
         for n in self.names():
             self.member(n)
+    def units(self, front):
+        """What the image needs to know about it, unless nothing of it is used"""
+        import funktalk
+        methods = [front.answer(1, n, m.global_name) for n, m in self.parts.items()]
+        if self.registry.documented:
+            about = {"core": "what works everywhere", "std": "the standard library"}[self.id]
+            docs = {n: funktalk.Parser(self.files[n].read_text(), n).file_doc() for n in sorted(self.parts)}
+            methods.append(front.help_method(1, [f"{self.id}: {about}. help({self.id}.math) tells more"] + [
+                funktalk.entry(n, doc) for n, doc in docs.items()]))
+        return [(self.id, Node("class", 1, sup="Object", name=self.global_name, title=self.id, ivars=[], cvars=[],
+                               methods=methods))] if self.parts else []
 
 class ImageModule(Module):
     """A module that an earlier input of a session has put into the image."""
@@ -77,8 +90,9 @@ class ImageModule(Module):
     def member(self, name):
         if name not in self.names():
             return None
-        if f"{self.global_name}/{name}" in self.img.named:
-            return Ref("module", ImageModule(f"{self.id}/{name}", self.img))
+        for id in (f"{self.id}/{name}", *(f"{x}/{name}" for x in LIBRARY if self.id in LIBRARY)):
+            if PREFIX + id in self.img.named:
+                return Ref("module", ImageModule(id, self.img))
         if f"{self.global_name} {name}" in self.img.named:
             return Ref("class", self, name)
         return Ref("function", self, name, self.counts[name])
@@ -98,8 +112,7 @@ class Modules:
         if spec in LIBRARY:
             if spec == "std" and base == "core":
                 raise CompileError("std is not for packages with base = \"core\". include(\"core\") has what works everywhere")
-            std = self.in_image("std") or self.found.setdefault("std", Folder("std", self))
-            return std if spec == "std" or isinstance(std, ImageModule) else Folder("core", self, std)
+            return self.in_image(spec) or self.found.setdefault(spec, Folder(spec, self))
         if spec.endswith(".funk"):
             full = pathlib.Path(os.path.dirname(path), spec)
             id = os.path.normpath(full if self.files else spec).replace(os.sep, "/")
@@ -148,18 +161,13 @@ class Modules:
         return self.found[key]
 
     def units(self):
-        import funktalk
         out, i = [], 0
         while i < len(self.order):              # compiling one may ask for more
             out += self.order[i].front.module_units()
             i += 1
-        std = self.found.get("std")
-        if std and std.parts:
-            methods = [self.front.answer(1, n, m.global_name) for n, m in std.parts.items()]
-            if self.documented:
-                methods.append(self.front.help_method(1, ["std: the standard library. help(std.math) tells more"] + [
-                    funktalk.entry(n, m.front.doc) for n, m in sorted(std.parts.items())]))
-            out.append(("std", Node("class", 1, sup="Object", name=std.global_name, title="std", ivars=[], cvars=[], methods=methods)))
+        for id in LIBRARY:
+            if id in self.found:
+                out += self.found[id].units(self.front)
         return out
 
 def parents_first(units):

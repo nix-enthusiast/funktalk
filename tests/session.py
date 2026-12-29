@@ -110,6 +110,14 @@ for text, want in [
     ("x", "=> 22"),
 ]:
     check(s, text, want)
+for names in (["core", "std"], ["std", "core"]):          # core.math and std.math are one module
+    c = Session()
+    for x in names:
+        check(c, f'{x} = include("{x}")', "")
+        check(c, f"help({x})", lambda out: out.startswith(x + ": ") and "  math " in out and ("  files " in out) == (x == "std"))
+    check(c, "core.math.gcd(12, 18) + std.math.gcd(4, 6)", "=> 8")
+    check(c, "core.files", "files is not in core, only in std")
+    check(c, "class Dice is core.random.Random { }\nDice.init(1).int(3, 3)", "=> 3")
 m = Session()
 for text, want in [
     ('std = include("std")', ""),
