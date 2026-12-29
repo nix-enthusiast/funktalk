@@ -2,7 +2,10 @@
 
 lexer = include("lexer.funk")
 
-Main: { args |
+std = include("std")
+
+Main: {
+  args = std.env.args
   $args != 2 or args[1] != "--tokens" ? { eprint("usage: funkc --tokens file.funk"); System.exit(2) }
   l = lexer.Lexer.init(read(args[2])).run() !> lexer.SyntaxError { e | eprint("funkc: %e", e); System.exit(1) }
   [kind in l.kinds, n in 1.. | (kind, n)].for({ kind, n |

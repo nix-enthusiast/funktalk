@@ -1219,7 +1219,7 @@ def load(img, paths):
     if any(p.endswith(FUNK) for p in paths):
         funk = pathlib.Path(__file__).parent.parent / "lib/funk"
         helps = any(p.endswith(FUNK) and re.search(r"\bhelp\(", open(p).read()) for p in paths)
-        paths = [*paths, str(funk / "prelude.st")] + [str(funk / "help.st")] * helps
+        paths = [*paths, str(funk / "prelude.st"), str(funk / "host.st")] + [str(funk / "help.st")] * helps
     for p in paths:
         with open(p) as f:
             text = f.read()
@@ -1235,6 +1235,9 @@ def load(img, paths):
         front.common |= {m.sel for _, d in units if d.name == "Object" for m in d.methods if not m.meta}
         lowered = front.units()
         img.named = {k: v for k, v in img.named.items() if v}
+        if not front.modules.host:              # nothing in it needs the system
+            units = [(p, d) for p, d in units if d.name != "Host"]
+            img.named.pop("Host", None)
         units += lowered
     return build(img, units)
 

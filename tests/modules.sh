@@ -23,7 +23,7 @@ std='std = include("std")'
 echo 'f: { x | x' > broken.funk
 echo 'f: { x | y }' > wrong.funk
 echo 'a = include("p.funk").b' > loop.funk
-rejects "std has no 'zzz'. It has continuations, files, math, random, time" "$std"$'\nMain: { std.zzz }'
+rejects "std has no 'zzz'. It has continuations, entropy, env, files, json, math, random, time" "$std"$'\nMain: { std.zzz }'
 rejects "math has no 'gdc', did you mean 'gcd'" "$std"$'\nMain: { std.math.gdc(1, 2) }'
 rejects "gcd takes 2 arguments, not 1" "$std"$'\nMain: { std.math.gcd(1) }'
 rejects "make an object with Random.init" "$std"$'\nMain: { std.random.Random(1) }'

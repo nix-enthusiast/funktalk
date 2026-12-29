@@ -19,7 +19,7 @@ identify: { i |
   i % 5 == 0 ? { return "nice" } ! { return "not nice" }
 }
 
-Main: { args |
+Main: {
   closure = { x | x * 2 }
   print(closure(6))
 

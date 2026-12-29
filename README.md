@@ -92,7 +92,8 @@ Main: {
 }
 ```
 
-`std` has `math`, `random`, `files`, `time` and `continuations`. Other libraries go into
+`std` has `math`, `random`, `time`, `json`, `continuations`, `files`, `env` and `entropy`.
+Other libraries go into
 `disco.toml`, by path or from git, and `disco.lock` remembers the exact commit:
 
 ```sh

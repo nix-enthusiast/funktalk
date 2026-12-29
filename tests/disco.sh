@@ -51,7 +51,8 @@ expect "add a second version" "Added words" disco add words --git "file://$tmp/w
 cat > src/main.funk <<'F'
 words = include("words")
 polite = include("polite")
-Main: { args |
+Main: {
+  args = include("std").env.args
   print(polite.greet("Ada"))
   print(words.hello("Ada"))
   print(args.size)

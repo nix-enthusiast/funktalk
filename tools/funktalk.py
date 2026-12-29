@@ -2,7 +2,7 @@
 
     class Name [is Parent] { method: { self, a | ... } }
     function: { a, b | ... }
-    Main: { args | ... }
+    Main: { ... }
 
 Blocks are { params | statements } and evaluate to their last expression.
 `return` leaves the enclosing method or function. See docs/language.md.
@@ -641,8 +641,10 @@ class Lowering:
                 raise CompileError(f"{path}:{d.line}: {d.name} is defined twice")
             if d.kind != "class" and d.name in BUILTINS and d.name not in OPTIONAL:
                 raise CompileError(f"{path}:{d.line}: {d.name} is built in, pick another name")
+            if d.kind != "class" and d.name == "Main" and d.kind != "include" and d.block.params:
+                raise CompileError(f"{path}:{d.line}: Main takes no parameters. The arguments are in std.env.args, after std = include(\"std\")")
             if d.kind == "class" and d.name == "Main":
-                raise CompileError(f"{path}:{d.line}: Main is the program itself: Main: {{ args | ... }}")
+                raise CompileError(f"{path}:{d.line}: Main is the program itself: Main: {{ ... }}")
             seen.add(d.name)
             d.path = path
             mine[d.name] = d
@@ -797,6 +799,10 @@ class Lowering:
 
     def known(self, x):
         """Is x a class of the library?"""
+        if x == "Host":                             # the door to the system
+            if self.base == "core":
+                return False
+            self.modules.host = True
         return x in self.img.named and (not self.module or not self.modules.visible or x in self.modules.visible)
 
     def actual(self, x):
@@ -864,15 +870,12 @@ class Lowering:
         out = self.class_units()
         main = self.functions.get("Main")
         if not main:
-            raise CompileError("no Main: add  Main: { args | ... }")
-        if len(main.block.params) > 1:
-            raise CompileError(f"{main.path}:{main.line}: Main takes at most one parameter, the arguments")
+            raise CompileError("no Main: add  Main: { ... }")
         methods = [self.method(d.path, d, [], None) for d in self.functions.values()]
         for m in methods:
             m.meta = True
         line = main.line
-        start = send(line, name(line, "self"), selector("Main", len(main.block.params)),
-                     *[send(line, name(line, "System"), "arguments")] * len(main.block.params))
+        start = send(line, name(line, "self"), "Main")
         channel = name(line, "Channel")
         methods.append(self.simple(line, "main", [], [
             send(line, channel, "startUp"), start, send(line, channel, "reportUnheard")], True))
@@ -1474,8 +1477,7 @@ class Session(Lowering):
         line = 1
         main = next((d for d in functions if d.name == "Main"), None)
         if main:
-            args = [Node("list", line, items=[])] * len(main.block.params)
-            stmts = [*stmts, Node("apply", line, func=Node("name", line, name="Main"), args=args)]
+            stmts = [*stmts, Node("apply", line, func=Node("name", line, name="Main"), args=[])]
         self.path, self.fields, self.cls, self.has_self, self.listed = path, [], None, False, []
         code = self.body(stmts, self.variables)
         quiet = not stmts or main or stmts[-1].kind in ("assign", "update", "spawn", "send_to") or self.calls_save(stmts[-1])

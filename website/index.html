@@ -161,8 +161,8 @@ print(&lt;- greeter)</pre>
 
     <h2>The standard library</h2>
     <p><code>include</code> gives you a module. <code>std</code> has <code>math</code>,
-    <code>random</code>, <code>files</code>, <code>time</code> and
-    <code>continuations</code>.</p>
+    <code>random</code>, <code>time</code>, <code>json</code>, <code>continuations</code>,
+    <code>files</code>, <code>env</code> and <code>entropy</code>.</p>
     <pre>std = include("std")
 dice = std.random.generator()
 3.times({ print(dice.int(1, 6)) })</pre>

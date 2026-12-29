@@ -8,7 +8,7 @@ stkc.modules = modules
 from stkc import CompileError, Image, Node
 
 ROOT = pathlib.Path(__file__).parent.parent
-LIBRARY = [str(p) for p in (*sorted(ROOT.glob("lib/*.st")), ROOT / "lib/funk/prelude.st", ROOT / "lib/funk/help.st")]
+LIBRARY = [str(p) for p in (*sorted(ROOT.glob("lib/*.st")), ROOT / "lib/funk/prelude.st", ROOT / "lib/funk/host.st", ROOT / "lib/funk/help.st")]
 
 def fresh(tiny):
     """The first image of every session: the libraries and an empty Main."""

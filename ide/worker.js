@@ -341,6 +341,12 @@ onmessage = async ({ data: { shared, image, files: own } }) => {
       view().setUint32(out, used, true);
       return OK;
     },
+    random_get(at, size) {
+      const bytes = new Uint8Array(size);
+      for (let i = 0; i < size; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+      mem().set(bytes, at);
+      return OK;
+    },
     path_create_directory(dir, at, n) { return disk.folder(nameAt(dir, at, n)) ? OK : EXIST; },
     path_remove_directory(dir, at, n) { return disk.remove(nameAt(dir, at, n)) ? OK : NOTEMPTY; },
     path_unlink_file(dir, at, n) {

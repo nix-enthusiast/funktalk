@@ -17,7 +17,7 @@ class Account {
   text: { self | format("%s has %d", self.owner, self.balance) }
 }
 
-Main: { args |
+Main: {
   print([n in 1..10 | fib(n)])
   a = Account.init("Ann")
   a.balance = 100
@@ -55,7 +55,7 @@ Rules that are easy to get wrong:
 - `print` ends the line, `printf` does not. `%d` needs a number, `%s` takes anything, `%%` is a percent sign. There is no interpolation in texts.
 - Numbers: `0xff`, `0o17`, `0b101`, or any base as `36rFUNK`. `n.base(8)` makes a text, `"17".number(8)` reads it.
 - `^` is a power, `//` divides and rounds down, `and` and `or` are words. On integers `and`, `or` and `xor` work on the bits.
-- Modules: `std = include("std")`, then `std.math.sqrt(2)`. `std` has `math`, `random`, `files`, `time` and `continuations`. `include("core")` is the part that needs no files. A project with `base = "core"` in its `disco.toml` can only use that part, and no `read` or `write`.
+- Modules: `std = include("std")`, then `std.math.sqrt(2)`. `std` has `math`, `random`, `time`, `json`, `continuations`, `files`, `env` and `entropy`. `include("core")` is the part without `files`, `env` and `entropy`. The arguments of a program are `std.env.args`, `Main` takes no parameters. `std.json` has `parse(text)`, `text(value)` and `pretty(value)`. A project with `base = "core"` in its `disco.toml` can only use that part, and no `read` or `write`.
 - Processes: `{ me | x <- me; x * 2 -> me } & worker`, then `5 -> worker` and `answer <- worker`.
 - Operators are methods: `+: { self, other | ... }`. One of `<` `>` `<=` `>=` gives the other three.
 - `{ x | ... }.remember()` calculates each answer only once.

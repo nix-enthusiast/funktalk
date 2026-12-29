@@ -6,7 +6,7 @@ do is a message. Almost all syntax is one thing: the block, `{ parameters | body
     # A comment
     ## A doc comment, shown by help(double)
     double: { x | x * 2 }          # a function
-    Main: { args |                 # where the program starts
+    Main: {                        # where the program starts
       print(double(21))
     }
 
@@ -416,7 +416,8 @@ stops with an error.
     append("notes.txt", "one more line\n")
     name = input("Your name: ")    # nil when there is no more input
 
-Programs only see the folder they were started from. `input` makes every process
+More of this is in [`std.files`](#modules), folders for example. Programs only see the folder
+they were started from, and the environment variables. `input` makes every process
 wait until the line is there.
 
 ## Images: `load` and `save`
@@ -466,9 +467,12 @@ has no variables of its own: state belongs in an object, like the generator belo
 |---|---|
 | `core.math` | `pi e sqrt abs floor ceiling round sin cos tan exp ln log min max clamp sum mean gcd lcm` |
 | `core.random` | `generator() seeded(n)`, which have `int(low, high) next pick(list) shuffle(list)` |
-| `std.files` | `exists(name) lines(name) writeLines(name, list) copy(from, to)` |
+| `core.json` | `parse(text) text(value) pretty(value)`, see below |
 | `core.time` | `now unix measure(block)` |
 | `core.continuations` | `mark(block) capture(block) choose(list)`, see below |
+| `std.files` | `exists isFolder size changed list makeFolder remove rename copy lines writeLines part eachLine` |
+| `std.env` | `args`, the texts behind the program's name, and `variables`, a map |
+| `std.entropy` | `bytes(count) token int(low, high)`, random and impossible to guess, for passwords and keys |
 
 `std` has everything that `core` has, so `std.math` and `core.math` are the same. At the prompt
 of the website only these two can be included.
@@ -477,7 +481,8 @@ of the website only these two can be included.
 
 `core` is what works everywhere, also on a small device without files and a network: the
 language, `print` and `input`, and the modules above that begin with `core`. `std` is all of
-that and the rest: `read`, `write`, `append`, `load`, `save`, `help` and `std.files`.
+that and the rest: `read`, `write`, `append`, `load`, `save`, `help`, `std.files`,
+`std.env` and `std.entropy`.
 
 A project says in its `disco.toml` which one it needs:
 
@@ -485,6 +490,26 @@ A project says in its `disco.toml` which one it needs:
 
 Then everything it uses has to be in `core`, its libraries too, and the compiler refuses the
 rest. A library with `base = "core"` can be used by everybody.
+
+### JSON
+
+    json = include("core").json
+
+    class Dog {
+      init: { self, name, age | self.name = name; self.age = age }
+    }
+
+    Main: {
+      print(json.text(["ok": true, "sizes": [1, 2.5, nil]]))      # {"ok":true,"sizes":[1,2.5,null]}
+      print(json.text(Dog.init("Rex", 3)))                        # {"name":"Rex","age":3}
+      print(json.parse("{\"name\": \"Rex\"}")["name"])            # Rex
+      { json.parse("[1, 2") } !> json.JsonError { e | print(e.text) }
+    }
+
+An object is written as its fields. Give its class a method `json` to choose something else:
+whatever that answers is written instead.
+
+### Continuations
 
 `std.continuations` gives you the rest of the work as a value. `capture` stops and
 hands its block everything that is left to do up to `mark`, and `run` does it, as often

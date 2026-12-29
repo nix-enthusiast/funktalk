@@ -28,5 +28,6 @@ jobs:
           nix develop .#vm -c bash -ec '
             export HEAP=327680 PAGES=9 FUNK_VM=$PWD/small.wasm
             vm/build.sh small.wasm
-            for t in tests/*.funk; do bin/funk $t; done
+            # a small device has only core, so not std.funk
+            for t in tests/*.funk; do [ $t = tests/std.funk ] || bin/funk $t; done
             bin/funk tests/tests.st'

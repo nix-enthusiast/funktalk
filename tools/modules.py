@@ -105,6 +105,7 @@ class Modules:
         self.front, self.files, self.visible = front, files, visible
         self.found, self.order, self.lock = {}, [], None
         self.documented = False     # does the image need texts for help()?
+        self.host = False           # or lib/funk/host.st?
 
     def find(self, spec, path, base):
         """path: the file with the include, base: what it may use.

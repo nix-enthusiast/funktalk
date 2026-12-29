@@ -156,7 +156,7 @@ async function play(program, args = [], depth = 0) {
   const started = epoch, key = name => name.replace(/^(\.?\/)+/, "");
   const load = name => {
     const file = files.find(([n]) => n === key(name))?.[1];
-    if (!file) throw new Error(`${name}: No such file or directory`);
+    if (!file?.bytes) throw new Error(`${name}: No such file or directory`);
     return fitted(file.bytes.slice(0, file.size), name);
   };
   for (let answer = "0"; ;) {

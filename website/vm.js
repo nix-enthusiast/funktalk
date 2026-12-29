@@ -10,7 +10,7 @@
 // sleeping keeps the processor busy and input() cannot work.
 //
 // Files under funktalk/ are between the program and the page, see tools/host.py.
-const OK = 0, BADF = 8, EXIST = 20, INVAL = 28, NOENT = 44;
+const OK = 0, BADF = 8, EXIST = 20, INVAL = 28, ISDIR = 31, NOENT = 44, NOTDIR = 54, NOTEMPTY = 55, NOTPERMITTED = 63;
 const IMAGE = "funktalk/session.image", REQUEST = "funktalk/request";
 const FLUSH_MS = 40, FLUSH_CHARS = 32768;
 class Exit { constructor(code) { this.code = code; } }
@@ -93,6 +93,30 @@ onmessage = async ({ data: { module, image, files, args: given, answer, shared, 
     }
   };
 
+  // The disk is a map from names such as "a/b.txt" to { bytes, size, time }, or { dir: true }.
+  const nameAt = (dir, at, n) => {             // null if it leads out of here
+    const parts = dir === 3 ? [] : (open.get(dir)?.dir ?? "").split("/").filter(Boolean);
+    for (const p of new TextDecoder().decode(mem().slice(at, at + n)).split("/")) {
+      if (p === ".." && !parts.length) return null;
+      if (p === "..") parts.pop();
+      else if (p && p !== ".") parts.push(p);
+    }
+    return parts.join("/");
+  };
+  const at = name => name === "" ? { dir: true } : disk.get(name);
+  const inside = name => [...disk.keys()].filter(n => n.startsWith(name ? name + "/" : "") && !n.startsWith("funktalk/"));
+  const noPlace = name => {                    // why nothing can be made with this name, or 0
+    const above = at(name.slice(0, Math.max(name.lastIndexOf("/"), 0)));
+    return name.startsWith("funktalk/") || above?.dir ? OK : above ? NOTDIR : NOENT;
+  };
+  const putStat = (out, f) => {
+    mem().fill(0, out, out + 64);
+    mem()[out + 16] = f.dir ? 3 : 4;
+    view().setBigUint64(out + 32, BigInt(f.size ?? 0), true);
+    for (const t of [40, 48, 56]) view().setBigUint64(out + t, BigInt(f.time ?? 0) * 1000000n, true);
+    return OK;
+  };
+
   const wasi = {
     args_sizes_get(count, size) {
       view().setUint32(count, args.length, true);
@@ -129,21 +153,98 @@ onmessage = async ({ data: { module, image, files, args: given, answer, shared, 
     fd_fdstat_get(fd, out) {
       if (fd > 3 && !open.has(fd)) return BADF;
       mem().fill(0, out, out + 24);
-      mem()[out] = fd < 3 ? 2 : fd === 3 ? 3 : 4;
+      mem()[out] = fd < 3 ? 2 : fd === 3 || open.get(fd).dir !== undefined ? 3 : 4;
       if (open.get(fd)?.append) view().setUint16(out + 2, 1, true);
       view().setBigUint64(out + 8, fd < 3 ? 0x4an : ~0n & 0x1fffffffn, true);   // a console cannot seek
       view().setBigUint64(out + 16, 0x1fffffffn, true);
       return OK;
     },
     fd_fdstat_set_flags(fd, flags) { if (open.has(fd)) open.get(fd).append = flags & 1; return OK; },
+    fd_filestat_get(fd, out) {
+      const f = open.get(fd);
+      return !f && fd !== 3 ? BADF : putStat(out, f?.file ?? { dir: true });
+    },
+    path_filestat_get(dir, _, path, length, out) {
+      const name = nameAt(dir, path, length);
+      return name === null ? NOTPERMITTED : at(name) ? putStat(out, at(name)) : NOENT;
+    },
+    fd_readdir(fd, buffer, size, cookie, out) {
+      const f = fd === 3 ? { dir: "" } : open.get(fd);
+      if (f?.dir === undefined) return BADF;
+      const from = f.dir ? f.dir.length + 1 : 0;
+      if (!cookie || !f.names) f.names = [".", "..", ...inside(f.dir).map(n => n.slice(from)).filter(n => !n.includes("/"))];
+      let used = 0;
+      for (let i = Number(cookie); i < f.names.length && used < size; i++) {
+        const name = new TextEncoder().encode(f.names[i]), entry = new Uint8Array(24 + name.length), v = new DataView(entry.buffer);
+        v.setBigUint64(0, BigInt(i + 1), true);
+        v.setUint32(16, name.length, true);
+        entry[20] = i < 2 || disk.get((f.dir ? f.dir + "/" : "") + f.names[i])?.dir ? 3 : 4;
+        entry.set(name, 24);
+        const part = entry.subarray(0, size - used);
+        mem().set(part, buffer + used);
+        used += part.length;
+      }
+      view().setUint32(out, used, true);
+      return OK;
+    },
+    path_create_directory(dir, path, length) {
+      const name = nameAt(dir, path, length);
+      if (name === null) return NOTPERMITTED;
+      if (at(name)) return EXIST;
+      if (noPlace(name)) return noPlace(name);
+      disk.set(name, { dir: true, time: Date.now() });
+      return OK;
+    },
+    path_remove_directory(dir, path, length) {
+      const name = nameAt(dir, path, length);
+      if (!name) return NOTPERMITTED;
+      if (!disk.get(name)?.dir) return disk.has(name) ? NOTDIR : NOENT;
+      if (inside(name).length) return NOTEMPTY;
+      disk.delete(name);
+      return OK;
+    },
+    path_unlink_file(dir, path, length) {
+      const name = nameAt(dir, path, length);
+      if (name === null) return NOTPERMITTED;
+      if (!disk.has(name)) return NOENT;
+      if (disk.get(name).dir) return ISDIR;
+      disk.delete(name);
+      return OK;
+    },
+    path_rename(dir, path, length, dir2, path2, length2) {
+      const from = nameAt(dir, path, length), to = nameAt(dir2, path2, length2), old = to && disk.get(to);
+      if (!from || !to) return NOTPERMITTED;
+      if (!disk.has(from)) return NOENT;
+      if (noPlace(to)) return noPlace(to);
+      if (from === to) return OK;
+      if (to.startsWith(from + "/")) return INVAL;
+      if (old && disk.get(from).dir !== old.dir) return old.dir ? ISDIR : NOTDIR;
+      if (old?.dir && inside(to).length) return NOTEMPTY;
+      for (const n of [from, ...inside(from)]) { disk.set(to + n.slice(from.length), disk.get(n)); disk.delete(n); }
+      return OK;
+    },
+    random_get(buffer, size) {
+      const bytes = new Uint8Array(size);
+      for (let i = 0; i < size; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+      mem().set(bytes, buffer);
+      return OK;
+    },
     path_open(dir, _, path, length, create, rights, _inherit, flags, out) {
-      const name = new TextDecoder().decode(mem().slice(path, path + length)).replace(/^(\.?\/)+/, "");
-      if (!name || name === ".") return INVAL;
-      let file = disk.get(name);
+      const name = nameAt(dir, path, length);
+      if (name === null) return NOTPERMITTED;
+      let file = at(name);
+      if (create & 2 && !file?.dir) return file ? NOTDIR : NOENT;
+      if (create & 2) {
+        open.set(next, { dir: name });
+        view().setUint32(out, next++, true);
+        return OK;
+      }
+      if (file?.dir) return ISDIR;
       if (file && create & 4) return EXIST;
       if (!file) {
         if (!(create & 1)) return NOENT;
-        disk.set(name, file = { bytes: new Uint8Array(256), size: 0 });
+        if (noPlace(name)) return noPlace(name);
+        disk.set(name, file = { bytes: new Uint8Array(256), size: 0, time: Date.now() });
       }
       if (create & 8) {                       // truncate
         file.size = 0;
@@ -190,6 +291,7 @@ onmessage = async ({ data: { module, image, files, args: given, answer, shared, 
           f.file.bytes.set(from, f.at);
           f.at += from.length;
           f.file.size = Math.max(f.file.size, f.at);
+          f.file.time = Date.now();
         } else print(fd, from.slice());
         total += from.length;
       }

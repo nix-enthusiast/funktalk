@@ -9,7 +9,7 @@ the [README](../README.md) and the [language](language.md).
     tools/      the compiler, funk, sessions and disco, in Python
     funkc/      the compiler written anew in FunkTalk. So far only its lexer
     lib/        what every program is built on, in Smalltalk
-      funk/     the FunkTalk part of that: built-ins, channels, images, help
+      funk/     the FunkTalk part of that: built-ins, channels, images, files, help
       core/     the part of the standard library that works everywhere, in FunkTalk
       std/      the rest of it. Nothing in core/ may use files or a network, and the
                 compiler makes sure of that
@@ -96,7 +96,10 @@ passes it on.
 
 ### Files
 
-A program can use the files in the folder you run it from, and nothing else.
+A program can use the files in the folder you run it from, and no others. It can read the
+environment variables too, `tools/host.py` hands them over. The primitives for both are in
+`vm/files.c`, and `lib/funk/host.st` calls them. The website has its own version of the WASI
+calls behind them, in `website/vm.js`.
 
 Limits: reading a line from the keyboard makes every process wait. Running
 completely out of memory stops the VM, it cannot be caught.

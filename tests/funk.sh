@@ -20,7 +20,7 @@ typed 'nope' > /dev/null; is "mistake, exit code" 1 $?
 is save "" "$(typed $'x = 5\n{ sleep(0.2); "awake" } & s\nsave("a.image")')"
 is "goes on" '=> [5, "awake"]' "$(typed '[x, <- s]' a.image)"
 
-echo 'Main: { args | print("child", args); args.contains("bad") ? { error("oops") } }' > child.funk
+echo 'Main: { args = include("std").env.args; print("child", args); args.contains("bad") ? { error("oops") } }' > child.funk
 mkdir -p c/src; printf '[package]\nname = "c"\n' > c/disco.toml; cp child.funk c/src/main.funk
 (cd c && "$root/bin/disco" build 2> /dev/null); cp c/target/c.image child.image
 is program 'child ["a", "b"]' "$(funk child.funk a b)"

@@ -19,7 +19,7 @@ check: { what, got, want |
 }
 double: { x | x * 2 }
 
-Main: { args |
+Main: {
   check("function", shapes.area(3), 9)
   check("no parameters", shapes.unit, 1)
   check("no parameters, called", shapes.unit(), 1)

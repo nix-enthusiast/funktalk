@@ -1,0 +1,20 @@
+## Randomness that nobody can guess, from the operating system. For passwords, keys and tokens.
+## For games and samples core.random is faster, and can repeat itself.
+
+## That many bytes, each from 0 to 255.
+bytes: { count | Host.entropy(count) }
+
+## A text of 32 letters and digits. There are 2 ^ 128 of them.
+token: { bytes(16).asList().map({ b | format("%02x", b) }).join("") }
+
+## A whole number, both ends included, each one as likely as the others.
+int: { low, high |
+  many = high - low + 1
+  many < 1 ? { error("there is no number from " + low + " to " + high) }
+  (all, count) = (256, 1)
+  { all < many }.while({ all *= 256; count += 1 })
+  fair = all - all % many
+  n = all
+  { n >= fair }.while({ n = bytes(count).asList().reduce(0, { sum, b | sum * 256 + b }) })
+  low + n % many
+}

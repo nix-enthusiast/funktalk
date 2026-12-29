@@ -68,7 +68,7 @@ def play(image, args=(), depth=0, **io):
             request.unlink(missing_ok=True)
             try:
                 # The program sees the current folder and this one, nothing else of the disk.
-                code = subprocess.run(["wasmtime", "run", "--dir", ".", "--dir", f"{folder}::/funktalk", VM,
+                code = subprocess.run(["wasmtime", "run", "-S", "inherit-env", "--dir", ".", "--dir", f"{folder}::/funktalk", VM,
                                        "/funktalk/program.image", *args], **io).returncode
             except FileNotFoundError:
                 raise CompileError("wasmtime is not installed")

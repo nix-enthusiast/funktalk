@@ -351,6 +351,8 @@ Number extend [
     times: aBlock [ 1 to: self do: [:i | aBlock numArgs = 0 ifTrue: [aBlock value] ifFalse: [aBlock value: i]]. ^ nil ]
 ]
 Float extend [
+    "The shortest text that means exactly this number, so 0.1 is 0.1, but 0.1 + 0.2 is not 0.3."
+    text [ <primitive: 'primitiveFloatText' module: 'TextPlugin'> ^ self printString ]
     "Exact, so 1.45 becomes 1.4: it is a little less than its name says. A value in the
      middle goes to the even neighbor, as in C."
     withDecimals: count [
@@ -892,32 +894,24 @@ String extend [
     >= other [ ^ (self order: other) >= 2 ]
     order: other [ ^ self bytesOrder: (other comparableWith: self) ]
 
-    "Like -12, 3.5 or 1.5e-3. Spaces around it are fine."
+    primNumber [ <primitive: 'primitiveNumber' module: 'TextPlugin'> ^ nil ]
+    "Like -12, 3.5 or 1.5e-3. Spaces around it are fine. The primitive leaves long whole numbers to us."
     number [
-        | stream value sign scale digits |
-        stream := ReadStream on: self , ' '.
-        [stream atEnd not and: [stream peek = Character space]] whileTrue: [stream next].
-        sign := (stream peekFor: $-) ifTrue: [-1] ifFalse: [1].
-        digits := self digitsFrom: stream.
-        value := digits at: 1.
-        (stream peekFor: $.) ifTrue: [
-            digits := self digitsFrom: stream.
-            value := value + ((digits at: 1) / (10.0 raisedToInteger: (digits at: 2)))].
-        (stream peekFor: $e) ifTrue: [
-            scale := (stream peekFor: $-) ifTrue: [-1] ifFalse: [1].
-            digits := self digitsFrom: stream.
-            value := value * (10.0 raisedToInteger: scale * (digits at: 1))].
-        [stream atEnd] whileFalse: [stream next = Character space ifFalse: [^ self notNumber]].
-        ^ value * sign
-    ]
-    digitsFrom: stream [
-        | value count |
-        value := count := 0.
-        [stream atEnd not and: [stream peek isDigit]] whileTrue: [
-            value := value * 10 + stream next digitValue.
-            count := count + 1].
-        count = 0 ifTrue: [self notNumber].
-        ^ {value. count}
+        | value first last digit |
+        value := self primNumber.
+        value isNil ifFalse: [^ value].
+        first := 1.
+        last := self size.
+        [first <= last and: [(self at: first) = Character space]] whileTrue: [first := first + 1].
+        [last >= first and: [(self at: last) = Character space]] whileTrue: [last := last - 1].
+        (first <= last and: [(self at: first) = $-]) ifTrue: [first := first + 1].
+        first > last ifTrue: [^ self notNumber].
+        value := 0.
+        first to: last do: [:i |
+            digit := (self at: i) asInteger - 48.
+            (digit >= 0 and: [digit <= 9]) ifFalse: [^ self notNumber].
+            value := value * 10 + digit].
+        ^ (first > 1 and: [(self at: first - 1) = $-]) ifTrue: [value negated] ifFalse: [value]
     ]
     "A whole number in another base: 'ff' number: 16"
     number: base [

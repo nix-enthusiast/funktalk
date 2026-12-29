@@ -1,0 +1,261 @@
+## JSON: values as text, for files, networks and other programs.
+##
+##   json.parse("{\"name\": \"Rex\", \"age\": 3}")     # ["name": "Rex", "age": 3]
+##   json.text(["a": [1, 2.5, true, nil]])            # {"a":[1,2.5,true,null]}
+
+## The value that a JSON text stands for: maps, lists, texts, numbers, true, false and nil.
+## A mistake in it is a JsonError, which knows its line.
+parse: { text | Reader.init(text).all() }
+
+## A value as JSON, as short as possible. An object becomes a map of its fields, or what its own
+## method json answers.
+text: { value | Writer.init(nil).all(value) }
+
+## The same for people to read: each value on its own line.
+pretty: { value | Writer.init("  ").all(value) }
+
+DEEPEST: { 200 }
+# The byte after a backslash -> what both stand for
+ESCAPED: { [34: "\"", 92: "\\", 47: "/", 98: 8.letter, 102: 12.letter, 110: "\n", 114: "\r", 116: "\t"] }
+
+class JsonError is Error {
+  init: { self, what, line | self.what = what; self.line = line }
+  text: { self | self.line == nil ? self.what ! format("line %d: %s", self.line, self.what) }
+}
+
+## Goes through the bytes of the text. Each method reads one thing and stops behind it.
+# The numbers are codes, since looking them up each time takes longer than all the rest:
+# 34 " 44 , 45 - 43 + 46 . 48 0 57 9 58 : 91 [ 92 \ 93 ] 123 { 125 }
+class Reader {
+  init: { self, text |
+    self.text = text
+    self.bytes = (text + "\0").bytes        # the 0 fits nowhere, so no loop has to look for the end
+    self.i = 1
+    self.depth = 0
+  }
+
+  all: { self |
+    value = self.value()
+    self.space()
+    self.i <= $self.text.bytes ? { self.fail("there is more after the end") }
+    value
+  }
+
+  fail: { self, what |
+    line = 1
+    (1..self.i - 1).for({ k | self.bytes[k] == 10 ? { line += 1 } })
+    error(JsonError.init(what, line))
+  }
+  found: { self | self.i > $self.text.bytes ? "the end" ! format("'%s'", self.cut(self.i, $self.text.bytes).first) }
+  cut: { self, start, end | self.text.copyFrom(start, to: end) }
+
+  space: { self |
+    (bytes, i) = (self.bytes, self.i)
+    { b = bytes[i]; b == 32 or b == 10 or b == 13 or b == 9 }.while({ i += 1 })
+    self.i = i
+  }
+
+  value: { self |
+    self.space()
+    b = self.bytes[self.i]
+    b == 34 ? { return self.string() }
+    b == 123 ? { return self.nested({ self.map() }) }
+    b == 91 ? { return self.nested({ self.list() }) }
+    b == 45 or self.digit(self.i) ? { return self.number() }
+    b == 116 ? { return self.word("true", true) }
+    b == 102 ? { return self.word("false", false) }
+    b == 110 ? { return self.word("null", nil) }
+    self.fail("expected a value, found " + self.found())
+  }
+
+  nested: { self, read |
+    self.depth += 1
+    self.depth > DEEPEST() ? { self.fail("too many lists and maps inside each other") }
+    self.i += 1
+    value = read()
+    self.depth -= 1
+    value
+  }
+
+  list: { self |
+    list = []
+    self.ends(93) ? { return list }
+    { list.add(self.value()); self.goes_on(93) }.while({ })
+    list
+  }
+
+  map: { self |
+    map = [:]
+    self.ends(125) ? { return map }
+    {
+      self.space()
+      self.bytes[self.i] == 34 ? nil ! { self.fail("expected a name in quotes, found " + self.found()) }
+      name = self.string()
+      self.space()
+      self.bytes[self.i] == 58 ? { self.i += 1 } ! { self.fail("expected ':', found " + self.found()) }
+      map[name] = self.value()
+      self.goes_on(125)
+    }.while({ })
+    map
+  }
+
+  ## Is this the closing bracket already?
+  ends: { self, close | self.space(); self.bytes[self.i] == close ? { self.i += 1; true } ! false }
+
+  ## After a value: true for a comma, false for the closing bracket
+  goes_on: { self, close |
+    self.ends(close) ? { return false }
+    self.bytes[self.i] == 44 ? { self.i += 1; return true }
+    self.fail(format("expected ',' or '%s', found %s", close.letter, self.found()))
+  }
+
+  word: { self, word, value |
+    end = self.i + $word - 1
+    end <= $self.text.bytes and self.cut(self.i, end) == word ? { self.i = end + 1; return value }
+    self.fail("expected a value, found " + self.found())
+  }
+
+  digit: { self, i | b = self.bytes[i]; b >= 48 and b <= 57 }
+  digits: { self |
+    self.digit(self.i) ? nil ! { self.fail("expected a digit, found " + self.found()) }
+    { self.digit(self.i) }.while({ self.i += 1 })
+  }
+  number: { self |
+    (start, whole) = (self.i, true)
+    self.bytes[self.i] == 45 ? { self.i += 1 }
+    self.bytes[self.i] == 48 ? { self.i += 1 } ! { self.digits() }      # no other number begins with 0
+    self.bytes[self.i] == 46 ? { whole = false; self.i += 1; self.digits() }
+    b = self.bytes[self.i]
+    b == 101 or b == 69 ? {
+      whole = false
+      self.i += 1
+      b = self.bytes[self.i]
+      b == 43 or b == 45 ? { self.i += 1 }
+      self.digits()
+    }
+    digits = self.cut(start, self.i - 1)
+    whole ? digits.number ! digits.lower.split("+").join("").number.float
+  }
+
+  string: { self |
+    (bytes, i, parts) = (self.bytes, self.i + 1, nil)
+    start = i
+    { bytes[i] != 34 }.while({
+      bytes[i] == 92 ? {
+        parts == nil ? { parts = [] }
+        parts.add(self.cut(start, i - 1))
+        self.i = i + 1
+        parts.add(self.escape())
+        i = self.i
+        start = i
+      } ! {
+        bytes[i] < 32 ? {
+          self.i = i
+          self.fail(i > $self.text.bytes ? "a text has no closing quote" ! "a text cannot have line breaks or tabs in it, write \\n or \\t")
+        }
+        i += 1
+      }
+    })
+    self.i = i + 1
+    parts == nil ? self.cut(start, i - 1) ! { parts.add(self.cut(start, i - 1)); parts.join("") }
+  }
+
+  ## What stands for the letter after a backslash. self.i is on that letter.
+  escape: { self |
+    b = self.bytes[self.i]
+    b == 117 ? { return self.unicode() }
+    ESCAPED().has(b) ? nil ! { self.fail("\\ stands before one of \" \\ / b f n r t u, not before " + self.found()) }
+    self.i += 1
+    ESCAPED()[b]
+  }
+
+  ## \u00e7, or two of them for one letter above ffff. Half of such a pair stands for no letter.
+  unicode: { self |
+    code = self.hex()
+    code >= 0xd800 and code < 0xdc00 and self.bytes[self.i] == 92 and self.bytes[self.i + 1] == 117 ? {
+      self.i += 1
+      low = self.hex()
+      code = low >= 0xdc00 and low < 0xe000 ? 0x10000 + (code - 0xd800) * 1024 + low - 0xdc00 ! 0xfffd
+    }
+    (code >= 0xd800 and code < 0xe000 ? 0xfffd ! code).letter
+  }
+  hex: { self |
+    code = 0
+    4.times({
+      self.i += 1
+      self.digit(self.i) or "abcdefABCDEF".bytes.contains(self.bytes[self.i]) ? nil ! {
+        self.fail("\\u needs four hex digits, found " + self.found())
+      }
+      code = code * 16 + self.bytes[self.i].letter.number(16)
+    })
+    self.i += 1
+    code
+  }
+}
+
+## Collects the pieces of the text in a list.
+class Writer {
+  init: { self, indent | self.indent = indent; self.out = []; self.depth = 0 }
+  all: { self, value | self.put(value); self.out.join("") }
+
+  put: { self, value |
+    value == nil ? { return self.out.add("null") }
+    value == true or value == false ? { return self.out.add(value.text) }
+    value.isKindOf(Number) ? { return self.number(value) }
+    value.isKindOf(String) ? { return self.string(value.text) }
+    self.depth += 1
+    self.depth > DEEPEST() ? { self.fail("this has too many values inside each other, or it contains itself") }
+    value.isKindOf(Map) ? { self.map(value) }
+      ! { value.isKindOf(Collection) ? { self.list(value) } ! { self.object(value) } }
+    self.depth -= 1
+  }
+  fail: { self, what | error(JsonError.init(what, nil)) }
+
+  number: { self, value |
+    value.isKindOf(Float) and (value != value or value - value != 0.0) ? { self.fail("JSON has no number for " + value) }
+    self.out.add(value.text)
+  }
+
+  object: { self, value |
+    value.respondsTo(@json) and not value.isBehavior ? { return self.put(value.json) }
+    value.isBehavior or $value.fields == 0 ? { self.fail("JSON has nothing for " + value) }
+    self.map(value.fields)
+  }
+
+  list: { self, value |
+    self.out.add("[")
+    first = true
+    value.for({ x | self.next(first); first = false; self.put(x) })
+    self.close("]", first)
+  }
+
+  map: { self, value |
+    self.out.add("{")
+    first = true
+    value.for({ key, x |
+      self.next(first)
+      first = false
+      self.string(key.text)
+      self.out.add(self.indent == nil ? ":" ! ": ")
+      self.put(x)
+    })
+    self.close("}", first)
+  }
+
+  next: { self, first | first ? nil ! { self.out.add(",") }; self.line(self.depth) }
+  close: { self, bracket, empty | empty ? nil ! { self.line(self.depth - 1) }; self.out.add(bracket) }
+  line: { self, depth | self.indent == nil ? nil ! { self.out.add("\n"); depth.times({ self.out.add(self.indent) }) } }
+
+  string: { self, text |
+    self.out.add("\"")
+    text.bytes.asList().any({ b | b < 32 or b == 34 or b == 92 })
+      ? { text.for({ c | self.out.add(self.escaped(c)) }) }
+      ! { self.out.add(text) }
+    self.out.add("\"")
+  }
+  escaped: { self, letter |
+    escapes = ["\"": "\\\"", "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t"]
+    escapes.has(letter) ? { return escapes[letter] }
+    letter.code < 32 ? format("\\u%04x", letter.code) ! letter
+  }
+}

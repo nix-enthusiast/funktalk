@@ -281,7 +281,7 @@ test_objects: { s |
   s.check("ended", { <- job } !> { e | e.text }, "nothing to receive, the process has ended")
 }
 
-Main: { args |
+Main: {
   s = Score.init()
   test_values(s)
   test_blocks(s)
@@ -291,7 +291,7 @@ Main: { args |
   s.check("text reversed", ["abc".reversed, "".reversed], ["cba", ""])
   d = Dictionary.new(); d["a"] = 1; d["b"] = 2
   s.check("dictionary values", d.values.sorted, [1, 2])
-  s.check("arguments", args.size, 0)
+  s.check("arguments", include("std").env.args, [])
   print(s.good, "passed,", s.bad, "failed")
   s.bad > 0 ? { System.exit(1) }
 }

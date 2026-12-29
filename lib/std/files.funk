@@ -1,11 +1,47 @@
-## Whole files at once. Problems are FileErrors.
+## Files and folders. Problems are FileErrors.
 
-exists: { name | { read(name); true } !> FileError { false } }
+## Is there a file or folder with this name?
+exists: { name | Host.about(name) != nil }
 
-## Its lines, as a list.
+isFolder: { name | a = Host.about(name); a != nil and a[1] == @folder }
+
+## How many bytes a file has.
+size: { name | about(name)[2] }
+
+## When it was changed, in seconds since 1970, as std.time.unix.
+changed: { name | about(name)[3] }
+
+about: { name | a = Host.about(name); a == nil ? { FileError.signal("cannot find " + name) }; a }
+
+## The names of what is in a folder, sorted. "." is the current one.
+list: { folder | Host.list(folder) }
+
+## Makes a folder, and those above it that are missing.
+makeFolder: { name |
+  path = ""
+  name.split("/").for({ part |
+    path += part
+    isFolder(path) ? nil ! { Host.makeFolder(path) }
+    path += "/"
+  })
+}
+
+## Removes a file, or a folder with nothing in it.
+remove: { name | Host.remove(name) }
+
+rename: { from, to | Host.rename(from, to) }
+
+## The lines of a file, as a list.
 lines: { name | read(name).lines }
 
 ## One line for each item.
 writeLines: { name, list | write(name, list.map({ x | x.text + "\n" }).join("")) }
 
-copy: { from, to | write(to, read(from)) }
+## Some bytes of a file, from byte number start on, counted from 1. Fewer at its end.
+part: { name, start, count | Host.part(name, start - 1, count).bytes }
+
+## Calls the block with each line, one after the other. Good for files that do not fit into memory.
+eachLine: { name, block | Host.eachLineOf(name, do: block) }
+
+## Copies a file, whatever its size.
+copy: { from, to | Host.copy(from, to) }

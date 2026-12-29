@@ -4,6 +4,7 @@
  * a line end of two characters stays two, and so do some joined consonants of India.
  * Bytes that are no UTF-8, from a binary file for example, do no harm: what cannot start a
  * letter belongs to the one before it. Included by sqWasm.c. */
+#include <math.h>
 #include <wctype.h>
 
 typedef unsigned char byte;
@@ -270,6 +271,93 @@ static void textFromBytes(void)
 	memcpy(vm->firstIndexableField(new), bytesOf(vm->stackValue(0), &n), n);
 	vm->popthenPush(1, new);
 }
+/* text -> its number, such as -12, 3.5 or 1.5e-3, with spaces around it or not. Fails for
+ * whole numbers of more than 9 digits, and for what is no number. Floats are exact: the
+ * nearest one there is. */
+static void textNumber(void)
+{
+	struct VirtualMachine *vm = sqGetInterpreterProxy();
+	size_t n;
+	byte *p = bytesOf(vm->stackValue(0), &n), *end = p + n, *start, *digits;
+	char small[64], *copy = small;
+	int whole = 1;
+	double value;
+
+	if (!p) return;
+	while (p < end && *p == ' ') p++;
+	while (p < end && end[-1] == ' ') end--;
+	start = p;
+	if (p < end && *p == '-') p++;
+#define DIGITS for (digits = p; p < end && *p >= '0' && *p <= '9'; p++); if (p == digits) goto fail
+	DIGITS;
+	if (p == end && p - digits <= 9) {
+		int k = 0;
+		for (p = digits; p < end; p++) k = k * 10 + *p - '0';
+		answerInteger(0, *start == '-' ? -k : k);
+		return;
+	}
+	if (p < end && *p == '.') { p++; whole = 0; DIGITS; }
+	if (p < end && (*p | 32) == 'e') {
+		p++; whole = 0;
+		if (p < end && (*p == '-' || *p == '+')) p++;
+		DIGITS;
+	}
+	if (p < end || whole) goto fail;
+	n = end - start;
+	if (n >= sizeof small && !(copy = malloc(n + 1))) goto fail;
+	memcpy(copy, start, n);
+	copy[n] = 0;
+	value = strtod(copy, 0);
+	if (copy != small) free(copy);
+	vm->popthenPush(1, vm->floatObjectOf(value));
+	return;
+fail:
+	vm->primitiveFail();
+}
+/* float -> its shortest text that means exactly this number: 0.1, 1.0e20 */
+static void floatText(void)
+{
+	struct VirtualMachine *vm = sqGetInterpreterProxy();
+	double x = vm->floatValueOf(vm->stackValue(0));
+	char all[40], out[48], *to = out, *e;
+	int places, exponent, i, n;
+
+	if (vm->failed()) return;
+	if (x != x || x - x != 0) { vm->primitiveFail(); return; }
+	for (places = fabs(x) < 1e-300 ? 0 : 14; places < 17; places++) {
+		snprintf(all, sizeof all, "%.*e", places, x);
+		if (strtod(all, 0) == x) break;
+	}
+	e = strchr(all, 'e');
+	exponent = atoi(e + 1);
+	*e = 0;
+	if (*all == '-') *to++ = '-';
+	{	/* only the digits, without the zeros at their end */
+		char *from = all + (*all == '-');
+		if (from[1]) memmove(from + 1, from + 2, strlen(from + 2) + 1);
+		for (n = strlen(from); n > 1 && from[n - 1] == '0'; n--) ;
+		if (exponent < -4 || exponent > 14) {
+			*to++ = *from;
+			*to++ = '.';
+			if (n == 1) *to++ = '0';
+			for (i = 1; i < n; i++) *to++ = from[i];
+			to += sprintf(to, "e%d", exponent);
+		}
+		else {
+			if (exponent < 0) *to++ = '0';
+			for (i = 0; i <= exponent; i++) *to++ = i < n ? from[i] : '0';
+			*to++ = '.';
+			for (i = -1; i > exponent; i--) *to++ = '0';
+			if (exponent >= n - 1) *to++ = '0';
+			for (i = exponent < 0 ? 0 : exponent + 1; i < n; i++) *to++ = from[i];
+		}
+	}
+	{
+		sqInt s = newString(out, to - out);
+		if (s) vm->popthenPush(1, s); else vm->primitiveFail();
+	}
+}
+
 static sqExport textExports[] = {
 	{ "TextPlugin", "setInterpreter", (void *)setInterpreter },
 	{ "TextPlugin", "primitiveSize\000\000", (void *)textSize },
@@ -281,6 +369,8 @@ static sqExport textExports[] = {
 	{ "TextPlugin", "primitiveIs:\000\000", (void *)textIs },
 	{ "TextPlugin", "primitiveCodeAt:\000\000", (void *)textCodeAt },
 	{ "TextPlugin", "primitiveHash\000\000", (void *)textHash },
+	{ "TextPlugin", "primitiveNumber\000\000", (void *)textNumber },
+	{ "TextPlugin", "primitiveFloatText\000\000", (void *)floatText },
 	{ "TextPlugin", "primitiveFromCode\000\000", (void *)textFromCode },
 	{ "TextPlugin", "primitiveBytes\000\000", (void *)textBytes },
 	{ "TextPlugin", "primitiveFromBytes\000\000", (void *)textFromBytes },
