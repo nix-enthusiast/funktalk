@@ -209,6 +209,17 @@ static void textIs(void)
 	}
 	vm->popthenPush(2, n && all ? vm->trueObject() : vm->falseObject());
 }
+/* text -> a number that spreads texts well over a map (FNV-1a) */
+static void textHash(void)
+{
+	size_t n, i;
+	unsigned int h = 2166136261u;
+	byte *p = bytesOf(sqGetInterpreterProxy()->stackValue(0), &n);
+	if (!p) return;
+	for (i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+	answerInteger(0, (h ^ h >> 15) & 0x1FFFFFFF);
+}
+
 /* text i -> the Unicode number that starts at byte i */
 static void textCodeAt(void)
 {
@@ -269,6 +280,7 @@ static sqExport textExports[] = {
 	{ "TextPlugin", "primitiveFind:from:\000\000", (void *)textFind },
 	{ "TextPlugin", "primitiveIs:\000\000", (void *)textIs },
 	{ "TextPlugin", "primitiveCodeAt:\000\000", (void *)textCodeAt },
+	{ "TextPlugin", "primitiveHash\000\000", (void *)textHash },
 	{ "TextPlugin", "primitiveFromCode\000\000", (void *)textFromCode },
 	{ "TextPlugin", "primitiveBytes\000\000", (void *)textBytes },
 	{ "TextPlugin", "primitiveFromBytes\000\000", (void *)textFromBytes },

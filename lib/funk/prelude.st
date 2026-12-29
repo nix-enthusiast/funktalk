@@ -327,6 +327,11 @@ Integer extend [
     ]
 ]
 SmallInteger extend [
+    << count [
+        (self >= 0 and: [count isSmallInteger and: [count >= 0 and: [count <= 24 and: [self <= (16r3FFFFFFF bitShift: count negated)]]]])
+            ifFalse: [^ super << count].
+        ^ self bitShift: count
+    ]
     >> count [
         (count isSmallInteger and: [count >= 0]) ifFalse: [^ super >> count].
         count > 30 ifTrue: [^ self < 0 ifTrue: [-1] ifFalse: [0]].
@@ -531,7 +536,7 @@ Collection subclass: Range [
     = other [
         ^ other class == Range and: [start = other start and: [end = other end and: [step = other step]]]
     ]
-    hash [ ^ start hash bitXor: end hash ]
+    hash [ ^ start mapHash * 3 bitXor: end mapHash ]
     text [
         ^ (start isNil ifTrue: [''] ifFalse: [start repr]) , '..' , (end isNil ifTrue: [''] ifFalse: [end repr]) ,
             (step isNil ifTrue: [''] ifFalse: [':' , step repr])
@@ -615,7 +620,7 @@ SequenceableCollection subclass: Tuple [
     hash [
         | hash |
         hash := items size.
-        items do: [:each | hash := (hash * 31 bitXor: each hash) bitAnd: 16rFFFFFF].
+        items do: [:each | hash := (hash * 31 bitXor: each mapHash) bitAnd: 16rFFFFFF].
         ^ hash
     ]
     copy [ ^ self ]
@@ -669,15 +674,16 @@ Builtins extend [
 ]
 Dictionary extend [
     has: key [ ^ self includesKey: key ]
+    pairsDo: aBlock [ self associationsDo: [:each | aBlock value: each key value: each value] ]
     "With another map or a tuple. Both stay as they are."
     + other [
         | new |
         new := Map new.
-        self associationsDo: [:each | new at: each key put: each value].
+        self pairsDo: [:key :value | new at: key put: value].
         other class == Tuple ifTrue: [new addTuple: other. ^ new].
         (other isKindOf: Dictionary) ifFalse: [
             ^ Bug new receiver: self; signal: 'a map takes + with a map or a tuple, not with ' , other repr].
-        other associationsDo: [:each | new at: each key put: each value].
+        other pairsDo: [:key :value | new at: key put: value].
         ^ new
     ]
 ]
@@ -685,8 +691,8 @@ Dictionary extend [
     "Loops get (key, value), so a block with two parameters gets both."
     for: aBlock [
         aBlock numArgs = 2
-            ifTrue: [self associationsDo: [:each | aBlock value: each key value: each value]]
-            ifFalse: [self associationsDo: [:each | aBlock value: (Tuple of: {each key. each value})]].
+            ifTrue: [self pairsDo: aBlock]
+            ifFalse: [self pairsDo: [:key :value | aBlock value: (Tuple of: {key. value})]].
         ^ nil
     ]
     _do: aBlock [ self for: aBlock ]
@@ -711,7 +717,7 @@ Dictionary extend [
     values [
         | list |
         list := OrderedCollection new.
-        self associationsDo: [:each | list add: each value].
+        self pairsDo: [:key :value | list add: value].
         ^ list
     ]
     at: key [ ^ self at: key ifAbsent: [KeyError new receiver: self; signal: 'no key ' , key repr] ]
@@ -721,10 +727,10 @@ Dictionary extend [
         out := WriteStream on: (String new: 40).
         out nextPutAll: '['.
         first := true.
-        self associationsDo: [:each |
+        self pairsDo: [:key :value |
             first ifFalse: [out nextPutAll: ', '].
             first := false.
-            out nextPutAll: each key repr; nextPutAll: ': '; nextPutAll: each value repr].
+            out nextPutAll: key repr; nextPutAll: ': '; nextPutAll: value repr].
         out nextPutAll: ']'.
         ^ out contents
     ]
@@ -734,6 +740,9 @@ Dictionary extend [
 letters: the compiler turns their  size at first last  into these messages, which start
 with _ . For everything but texts they are the same."
 Object extend [
+    "Where a key goes in a map. The hash of a text in this image is the same for many of them,
+     but it cannot change, since the table of all atoms was made with it."
+    mapHash [ ^ self hash ]
     _size [ ^ self size ]
     _at: index [ ^ self at: index ]
     _at: index put: value [ ^ self at: index put: value ]
@@ -748,6 +757,7 @@ OrderedCollection extend [
 ]
 "The primitives are in vm/text.c. Those that make a text answer nil when they cannot."
 String extend [
+    mapHash [ <primitive: 'primitiveHash' module: 'TextPlugin'> ^ self hash ]
     _size [ <primitive: 'primitiveSize' module: 'TextPlugin'> ^ self size ]
     from: a to: b [ <primitive: 'primitiveFrom:to:' module: 'TextPlugin'> ^ nil ]
     letterAt: byte [ <primitive: 'primitiveLetterAt:' module: 'TextPlugin'> ^ nil ]
@@ -1026,9 +1036,15 @@ Object subclass: StoredValue [
     set: anObject [ known := true. value := anObject. ^ value ]
 ]
 
-"Goes through its keys in the order in which they came."
+"Keys and values are in two arrays side by side, in the order they came. slots is a table of
+small numbers that says where: its place comes from the hash of the key, and it holds the
+place in keys, nil for nothing yet. So a map has no object for each entry, a loop goes straight
+through two arrays, and a key that is not there is soon known. After a remove, Map class
+stands in for the key until the arrays are made anew. It is no key anybody could have."
 Dictionary subclass: Map [
-    | order limit |
+    | slots keys values used limit |
+    Map class >> new [ ^ self basicNew room: 4 ]
+    Map class >> new: count [ ^ self basicNew room: count ]
     "Has room for so many keys and takes no more."
     Map class >> fixed: count [
         (count isInteger and: [count >= 0]) ifFalse: [^ Bug signal: 'Map.fixed takes a number of keys, not ' , count repr].
@@ -1038,32 +1054,134 @@ Dictionary subclass: Map [
     limit [ ^ limit ]
     Map class >> of: items [
         | new |
-        new := self new.
+        new := self new: items size // 2.
         1 to: items size by: 2 do: [:i | new at: (items at: i) put: (items at: i + 1)].
         ^ new
     ]
-    keys [ ^ order isNil ifTrue: [OrderedCollection new] ifFalse: [order copy] ]
-    keysDo: aBlock [ self keys do: aBlock ]
-    do: aBlock [ self keys do: [:each | aBlock value: (self at: each)] ]
-    associationsDo: aBlock [ self keys do: [:each | aBlock value: (self associationAt: each)] ]
+    "Empty arrays for so many keys. At least half of slots stays free, that keeps it fast."
+    room: count [
+        | size |
+        size := 8.
+        [size < (count * 2)] whileTrue: [size := size * 2].
+        slots := Array new: size.
+        keys := Array new: size // 2.
+        values := Array new: size // 2.
+        tally := used := 0
+    ]
+    "Where in slots the key is, or the free place where it would go"
+    slotOf: key [
+        | mask slot place found |
+        mask := slots size - 1.
+        slot := self firstSlotOf: key.
+        [(place := slots at: slot + 1) == nil or: [(found := keys at: place) == key or: [found = key]]] whileFalse: [
+            slot := slot + 1 bitAnd: mask].
+        ^ slot + 1
+    ]
+    "Numbers in a row, or 256 apart, should not end up in the same corner."
+    firstSlotOf: key [
+        | hash |
+        hash := key class == SmallInteger ifTrue: [key] ifFalse: [key mapHash].
+        ^ ((hash + (hash bitShift: -11) bitAnd: 16r1FFFFF) * 421 bitShift: -6) bitAnd: slots size - 1
+    ]
+    "For a new key: the first place that is free, or whose key was removed"
+    freeSlotOf: key [
+        | mask slot place |
+        mask := slots size - 1.
+        slot := self firstSlotOf: key.
+        [(place := slots at: slot + 1) == nil or: [(keys at: place) == Map class]] whileFalse: [slot := slot + 1 bitAnd: mask].
+        ^ slot + 1
+    ]
+    size [ ^ tally ]
+    isEmpty [ ^ tally = 0 ]
+    includesKey: key [ ^ (slots at: (self slotOf: key)) notNil ]
+    at: key [
+        | place |
+        place := slots at: (self slotOf: key).
+        place == nil ifTrue: [^ KeyError new receiver: self; signal: 'no key ' , key repr].
+        ^ values at: place
+    ]
+    at: key ifAbsent: aBlock [
+        | place |
+        place := slots at: (self slotOf: key).
+        ^ place == nil ifTrue: [aBlock value] ifFalse: [values at: place]
+    ]
     at: key put: value [
-        order isNil ifTrue: [order := OrderedCollection new].
-        (self includesKey: key) ifFalse: [
-            (limit notNil and: [order size >= limit]) ifTrue: [
-                ^ Error new receiver: self; signal: 'no room for the key ' , key repr , ', this map holds ' , limit printString].
-            order add: key].
-        ^ super at: key put: value
+        | slot place |
+        slot := self slotOf: key.
+        place := slots at: slot.
+        place == nil ifFalse: [^ values at: place put: value].
+        (limit notNil and: [tally >= limit]) ifTrue: [
+            ^ Error new receiver: self; signal: 'no room for the key ' , key repr , ', this map holds ' , limit printString].
+        used = keys size ifTrue: [self rebuild].
+        slot := self freeSlotOf: key.
+        used := used + 1.
+        tally := tally + 1.
+        keys at: used put: key.
+        slots at: slot put: used.
+        ^ values at: used put: value
+    ]
+    "Leaves out what was removed, and makes room for as many again."
+    rebuild [
+        | oldKeys oldValues count |
+        oldKeys := keys.
+        oldValues := values.
+        count := used.
+        self room: tally * 2.
+        1 to: count do: [:i | | key |
+            key := oldKeys at: i.
+            key == Map class ifFalse: [
+                used := used + 1.
+                keys at: used put: key.
+                values at: used put: (oldValues at: i).
+                slots at: (self freeSlotOf: key) put: used]].
+        tally := used
     ]
     removeKey: key ifAbsent: aBlock [
-        (self includesKey: key) ifFalse: [^ aBlock value].
-        order remove: key.
-        ^ super removeKey: key ifAbsent: aBlock
+        | place value |
+        place := slots at: (self slotOf: key).
+        place == nil ifTrue: [^ aBlock value].
+        value := values at: place.
+        keys at: place put: Map class.
+        values at: place put: nil.
+        tally := tally - 1.
+        "Many holes make loops slow, for example when the oldest key goes again and again."
+        (used > 8 and: [tally * 2 < used]) ifTrue: [self rebuild].
+        ^ value
     ]
-    removeOldest [ super removeKey: order removeFirst ifAbsent: [nil] ]
+    removeOldest [ self removeKey: self oldest ifAbsent: [nil] ]
+    oldest [ 1 to: used do: [:i | (keys at: i) == Map class ifFalse: [^ keys at: i]]. ^ nil ]
+    "What is added during the loop does not come up in it."
+    pairsDo: aBlock [
+        | theKeys theValues |
+        theKeys := keys.
+        theValues := values.
+        1 to: used do: [:i | | key |
+            key := theKeys at: i.
+            key == Map class ifFalse: [aBlock value: key value: (theValues at: i)]]
+    ]
+    associationsDo: aBlock [ self pairsDo: [:key :value | aBlock value: key -> value] ]
+    keysDo: aBlock [ self pairsDo: [:key :value | aBlock value: key] ]
+    do: aBlock [ self pairsDo: [:key :value | aBlock value: value] ]
+    keys [
+        | list |
+        list := OrderedCollection new: (tally max: 4).
+        self pairsDo: [:key :value | list add: key].
+        ^ list
+    ]
+    = other [
+        other class == Map ifFalse: [^ false].
+        other size = tally ifFalse: [^ false].
+        self pairsDo: [:key :value |
+            (other includesKey: key) ifFalse: [^ false].
+            value = (other at: key) ifFalse: [^ false]].
+        ^ true
+    ]
+    hash [ ^ tally ]
     copy [
         | new |
-        new := limit isNil ifTrue: [self class new] ifFalse: [self class fixed: limit].
-        self associationsDo: [:each | new at: each key put: each value].
+        new := Map new: tally.
+        new limit: limit.
+        self pairsDo: [:key :value | new at: key put: value].
         ^ new
     ]
 ]
@@ -1116,7 +1234,7 @@ Object subclass: Open [
     fields [
         | all |
         all := super fields.
-        added isNil ifFalse: [added associationsDo: [:each | all at: each key put: each value]].
+        added isNil ifFalse: [added pairsDo: [:key :value | all at: key put: value]].
         ^ all
     ]
     addField: name _: value [

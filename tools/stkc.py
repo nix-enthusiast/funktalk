@@ -696,7 +696,7 @@ def inline_args(n):
         return [*a] if B(a[1]) and (B(a[0]) or B(a[0], 1)) else None
     if s in ("whileTrue:", "whileFalse:"):
         return [n.rcvr, *a] if B(n.rcvr) and B(a[0]) else None
-    if s in ("whileTrue", "whileFalse", "repeat"):
+    if s in ("whileTrue", "whileFalse", "repeat", "value"):
         return [n.rcvr] if B(n.rcvr) else None
     if s == "to:do:":
         return [a[1]] if B(a[1], 1) and not has_real_block(a[1]) else None
@@ -992,6 +992,8 @@ class MethodCompiler:
                           "ifFalse:ifTrue:": lambda: (blk(a[1]), blk(a[0])),
                           "and:": lambda: (blk(a[0]), const(False)),
                           "or:": lambda: (const(True), blk(a[0]))}[s]())
+        elif s == "value":                      # [...] value is just what is in it
+            self.inline(n.rcvr)
         elif s in ("ifNil:", "ifNotNil:", "ifNil:ifNotNil:", "ifNotNil:ifNil:"):
             nil_b = a[0] if s.startswith("ifNil:") else a[1] if len(a) > 1 else None
             val_b = a[0] if s.startswith("ifNotNil:") else a[1] if len(a) > 1 else None

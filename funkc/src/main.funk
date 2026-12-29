@@ -1,0 +1,12 @@
+## The FunkTalk compiler, written in FunkTalk. So far it cuts a program into tokens.
+
+lexer = include("lexer.funk")
+
+Main: { args |
+  $args != 2 or args[1] != "--tokens" ? { eprint("usage: funkc --tokens file.funk"); System.exit(2) }
+  l = lexer.Lexer.init(read(args[2])).run() !> lexer.SyntaxError { e | eprint("funkc: %e", e); System.exit(1) }
+  [kind in l.kinds, n in 1.. | (kind, n)].for({ kind, n |
+    hex = l.text_of(n).bytes.asList().map({ b | format("%02x", b) }).join("")
+    printf("%d %d %s %s\n", l.lines[n], l.is_first(n) ? 1 ! 0, kind.text, hex)
+  })
+}

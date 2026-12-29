@@ -1,0 +1,197 @@
+## Cuts a source text into tokens.
+#
+# A token is a number i. What is known about it is in four lists, at place i: its kind, the
+# bytes where it starts and ends, and its line. So a token costs no object of its own, and
+# whoever only looks at kinds goes through one list from left to right.
+#
+# A kind is an atom. Signs and keywords are their own kind: @"+" and @return. The others are
+# @name @whole @float @text @raw @atom and @end.
+#
+# To add a sign or a keyword, add it to its list. To add a new kind of token, write a method
+# that moves self.i behind it and calls self.add(kind, start), and say in readers() which
+# letters it starts with.
+
+SIGNS: { [
+  "+", "-", "*", "/", "//", "%", "^", "<<", ">>",
+  "+=", "-=", "*=", "/=", "//=", "%=", "^=", "<<=", ">>=",
+  "==", "!=", "<", ">", "<=", ">=", "=",
+  "?", "!", "|>", "!>", "<-", "->", "&", "|",
+  "(", ")", "[", "]", "{", "}", ".", "..", ",", ":", ";", "$"
+] }
+KEYWORDS: { ["and", "or", "xor", "not", "is", "return", "class", "true", "false", "nil", "self", "super"] }
+
+## What is wrong with a program, and in which line
+class SyntaxError is Error {
+  init: { self, line, what | self.line = line; self.what = what }
+  text: { self | format("line %d: %s", self.line, self.what) }
+}
+
+## Lexer.init(text).run() has the lists kinds, starts, ends and lines
+class Lexer {
+  init: { self, source |
+    self.source = source
+    self.size = $source.bytes
+    self.bytes = (source + "\0").bytes      # the 0 fits nowhere, so no loop has to look for the end
+    self.i = 1; self.line = 1
+    self.kinds = []; self.starts = []; self.ends = []; self.lines = []
+    self.comments = [:]                     # line -> where the # is, if nothing is before it
+
+    (self.in_name, self.in_number, self.digits, self.readers, self.signs, self.keywords) = Self.tables
+  }
+
+  ## Made once and shared by all lexers. There is a setter, so this block runs only once.
+  tables: { (Self.table(["az", "AZ", "09", "__"], 128), Self.table(["09", "__"], 256), Self.table(["09"], 256),
+             Self.readers(), Self.signs(), Self.keywords()) }
+  tables=: { old, new | new }
+
+  ## Tables have a place for each byte, at byte + 1. Here: is it in one of these ranges?
+  table: { ranges, others |
+    list = [n in 0..255 | n >= others]
+    ranges.for({ r | (r[1].code..r[2].code).for({ c | list[c + 1] = true }) })
+    list
+  }
+
+  ## byte -> the method that reads what starts with it
+  readers: {
+    list = [n in 0..255 | { l | l.unknown() }]
+    on = { letters, reader | letters.for({ c | list[c.code + 1] = reader }) }
+    letter = { l | l.name() }
+    ("a".code.."z".code).for({ c | list[c + 1] = letter })
+    ("A".code.."Z".code).for({ c | list[c + 1] = letter })
+    on("_", letter)
+    on("0123456789", { l | l.number() })
+    SIGNS().for({ s | on(s[1], { l | l.sign() }) })
+    on(" \t\r", { l | l.space() })
+    on("\n", { l | l.line += 1; l.i += 1 })
+    on("#", { l | l.comment() })
+    on("\"", { l | l.text(l.i, @text) })
+    on("'", { l | l.raw(l.i, @raw) })
+    on("@", { l | l.atom() })
+    list
+  }
+
+  ## The bytes of a sign as one number -> its kind. Without the last byte, a sign of several
+  ## letters has to be a sign too, so reading on as long as it fits finds the longest.
+  signs: { SIGNS().map({ s | (s.bytes.reduce(0, { n, b | n * 256 + b }), s.atom) }).toMap() }
+
+  ## Size, first and last letter as one number -> the keyword and its kind. Most names have a
+  ## number that is not in here, so they need not be cut out to know that they are names.
+  keywords: { KEYWORDS().map({ w | (Self.number_of($w, w.first.code, w.last.code), w, w.atom) }).toMap() }
+  number_of: { size, first, last | (size * 256 + first) * 256 + last }
+
+  run: { self |
+    (bytes, readers, size) = (self.bytes, self.readers, self.size)
+    { self.i <= size }.while({ readers[bytes[self.i] + 1](self) })
+    self.i = size + 1
+    self.add(@end, size + 1)
+    self
+  }
+
+  add: { self, kind, start |
+    self.kinds.add(kind); self.starts.add(start); self.ends.add(self.i - 1); self.lines.add(self.line)
+  }
+  fail: { self, what | error(SyntaxError.init(self.line, what)) }
+
+  ## The text of token n
+  text_of: { self, n | self.cut(self.starts[n], self.ends[n]) }
+  cut: { self, start, end | self.source.copyFrom(start, to: end) }
+
+  ## Is token n the first one in its line?
+  is_first: { self, n |
+    n == 1 or self.kinds[n] == @end or self.lines[n] > self.last_line(n - 1)
+  }
+  ## The line where token n ends. Only what is in quotes can have several.
+  last_line: { self, n |
+    line = self.lines[n]
+    self.kinds[n] == @text or self.kinds[n] == @raw or self.kinds[n] == @atom ? {
+      (self.starts[n]..self.ends[n]).for({ i | self.bytes[i] == 10 ? { line += 1 } })
+    }
+    line
+  }
+
+  space: { self |
+    (bytes, i) = (self.bytes, self.i + 1)
+    { bytes[i] == 32 }.while({ i += 1 })
+    self.i = i
+  }
+
+  comment: { self |
+    (bytes, i, size) = (self.bytes, self.i, self.size)
+    $self.lines == 0 or self.lines.last < self.line ? { self.comments[self.line] = i }
+    { i <= size and bytes[i] != 10 }.while({ i += 1 })
+    self.i = i
+  }
+
+  name: { self |
+    (bytes, in_name, start, i) = (self.bytes, self.in_name, self.i, self.i + 1)
+    { in_name[bytes[i] + 1] }.while({ i += 1 })
+    self.i = i
+    found = self.keywords.at(Self.number_of(i - start, bytes[start], bytes[i - 1]), ifAbsent: { nil })
+    found != nil and self.cut(start, i - 1) == found[1] ? { return self.add(found[2], start) }
+    self.add(@name, start)
+  }
+
+  sign: { self |
+    (bytes, signs, start, i) = (self.bytes, self.signs, self.i, self.i + 1)
+    number = bytes[start]
+    next = number * 256 + bytes[i]
+    { signs.has(next) }.while({ number = next; i += 1; next = number * 256 + bytes[i] })
+    self.i = i
+    self.add(signs[number], start)
+  }
+
+  ## 1_000 and 0xff and 36rFUNK, or 1.5 and 1e-3. What the digits say, the parser finds out.
+  number: { self |
+    (bytes, start, kind) = (self.bytes, self.i, @whole)
+    i = self.skip(self.in_number, start + 1)
+    next = bytes[i]
+    next == "r".code or i == start + 1 and bytes[start] == "0".code and "xob".contains(next.letter)
+      ? { self.in_name[bytes[i + 1] + 1] ? { i = self.skip(self.in_name, i + 1) } }
+      ! {
+        next == ".".code and self.digits[bytes[i + 1] + 1] ? { kind = @float; i = self.skip(self.digits, i + 1) }
+        bytes[i] == "e".code ? {
+          sign = bytes[i + 1] == "+".code or bytes[i + 1] == "-".code ? 1 ! 0
+          self.digits[bytes[i + 1 + sign] + 1] ? { kind = @float; i = self.skip(self.digits, i + 1 + sign) }
+        }
+      }
+    self.i = i
+    self.add(kind, start)
+  }
+  skip: { self, table, i | bytes = self.bytes; { table[bytes[i] + 1] }.while({ i += 1 }); i }
+
+  text: { self, start, kind | self.quoted(start, kind, "\"".code, "\\".code) }
+  raw: { self, start, kind | self.quoted(start, kind, "'".code, -1) }
+
+  ## Reads to the closing quote. The byte after an escape is never the closing one.
+  quoted: { self, start, kind, quote, escape |
+    (bytes, i, size, breaks) = (self.bytes, self.i + 1, self.size, 0)
+    { bytes[i] != quote }.while({
+      i > size ? { self.fail(format("the text that starts here has no closing %s", quote.letter)) }
+      bytes[i] == escape ? { i += 1 }
+      bytes[i] == 10 ? { breaks += 1 }
+      i += 1
+    })
+    self.i = i + 1
+    self.add(kind, start)
+    self.line += breaks
+  }
+
+  ## @red or @"two words"
+  atom: { self |
+    start = self.i
+    self.i += 1
+    next = self.bytes[self.i]
+    next == "\"".code ? { return self.text(start, @atom) }
+    next == "'".code ? { return self.raw(start, @atom) }
+    self.in_name[next + 1] and next < 128 and not self.digits[next + 1] ? {
+      self.i = self.skip(self.in_name, self.i)
+      return self.add(@atom, start)
+    }
+    self.fail("@ needs a name, such as @red")
+  }
+
+  unknown: { self |
+    letter = self.cut(self.i, self.size).first
+    self.fail(format("unexpected character '%s'", letter))
+  }
+}

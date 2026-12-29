@@ -1035,6 +1035,7 @@ class Lowering:
         for i, s in enumerate(stmts):
             if s.kind == "return" and i < len(stmts) - 1:
                 self.fail(stmts[i + 1], "this can never run, it comes after return")
+            s.unused = i < len(stmts) - 1               # nobody sees its value
             out.append(self.expr(s, scope))
         return out
 
@@ -1284,6 +1285,8 @@ class Lowering:
         if not inner.find(x):
             inner.declare(x)
         self.updates += 1
+        if getattr(n, "unused", False) and n.value.kind == "tuple" and len(n.value.items) == len(n.target.items):
+            return self.side_by_side(n, scope, inner, block)
         stmts = [Node("assign", l, name=x, value=self.expr(n.value, scope))]
         parts = send(l, name(l, x), "parts:", lit(l, len(n.target.items)))
         for i, t in enumerate(n.target.items, 1):
@@ -1294,6 +1297,19 @@ class Lowering:
         self.updates -= 1
         run = Node("block", l, params=[], temps=block.temps if block else [], stmts=[*stmts, name(l, x)])
         return send(l, run, "value")
+
+    def side_by_side(self, n, scope, inner, block):
+        """(a, b) = (b, a) without making a tuple: first all values, then all names."""
+        l, stmts = n.line, []
+        names = [f"part{self.updates}.{i}'" for i in range(len(n.target.items))]
+        for x, value in zip(names, n.value.items):
+            if not inner.find(x):
+                inner.declare(x)
+            stmts.append(Node("assign", l, name=x, value=self.expr(value, scope)))
+        for x, t in zip(names, n.target.items):
+            stmts.append(self.expr(Node("assign", l, target=t, value=Node("lowered", l, node=name(l, x))), scope))
+        self.updates -= 1
+        return send(l, Node("block", l, params=[], temps=block.temps if block else [], stmts=stmts), "value")
 
     def x_update(self, n, scope):
         """a[i] += v is a[i] = a[i] + v, but a and i are only computed once."""

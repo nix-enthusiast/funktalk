@@ -7,6 +7,7 @@ the [README](../README.md) and the [language](language.md).
 
     bin/        funk and disco, on the PATH inside `nix develop`
     tools/      the compiler, funk, sessions and disco, in Python
+    funkc/      the compiler written anew in FunkTalk. So far only its lexer
     lib/        what every program is built on, in Smalltalk
       funk/     the FunkTalk part of that: built-ins, channels, images, help
       std/      the standard library, in FunkTalk

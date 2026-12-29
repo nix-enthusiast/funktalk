@@ -80,6 +80,25 @@ Main: {
   f = Map.fixed(2); f[1] = 1; f[2] = 2; f[1] = 3
   s.check("fixed size", [f, { f[3] = 1 } !> { e | e.text }, $f, $Map.init()], [[1: 3, 2: 2], "no room for the key 3, this map holds 2", 2, 0])
 
+  # the arrays under a map: many keys, holes, and keys that are far apart
+  random = include("std").random.seeded(7)
+  m = [:]; list = []; wrong = 0
+  1500.times({
+    k = random.int(1, 50); k = k % 3 == 0 ? "k" + k ! k * 256
+    m.has(k) == list.contains(k) ? nil ! { wrong += 1 }
+    random.int(1, 10) > 4
+      ? { m[k] = k; list.contains(k) ? nil ! { list.add(k) } }
+      ! { m.has(k) ? { m.remove(k); list = list.filter({ x | x != k }) } }
+    $m == $list and m.keys == list ? nil ! { wrong += 1 }
+  })
+  s.check("many changes", [wrong, m == m + [:], m == m + (1, 1)], [0, true, false])
+  m = [n in 1..5 | (n, n)].toMap()
+  m.for({ k, v | m[k + 5] = v; m[k] = 0 })
+  s.check("changes in a loop", m, [1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 2, 8: 3, 9: 4, 10: 5])
+  s.check("no text twice", [$[n in 1..100 | ("name" + n, n)].toMap(), $[@a: 1, "a": 2]], [100, 2])
+  (a, b) = (1, 2); (a, b) = (b, a); (a, (b, l)) = (b, (a, 3))
+  s.check("side by side", [a, b, l], [1, 2, 3])
+
   # remember
   fib = { n | n < 2 ? n ! fib(n - 1) + fib(n - 2) }.remember()
   s.check("remember", [fib(80), fib[10], $fib, fib.has(81), fib[81] !> nil], [23416728348467685, 55, 81, false, nil])
