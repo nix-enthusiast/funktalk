@@ -19,6 +19,8 @@ def main():
     a.folder.mkdir(parents=True, exist_ok=True)
     for name in ("index.html", "style.css", "page.js", "vm.js", "compiler.js", "sw.js"):
         shutil.copyfile(HERE / name, a.folder / name)
+    if server.LOGO.exists():
+        shutil.copyfile(server.LOGO, a.folder / server.LOGO.name)
     shutil.copyfile(host.VM, a.folder / "funktalk.wasm")
     fresh = session.fresh(host.TINY)
     (a.folder / "fresh.image").write_bytes(fresh)

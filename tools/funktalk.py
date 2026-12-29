@@ -14,7 +14,7 @@ import modules
 TOKEN = re.compile(r'''
     (?P<nl>\n) | (?P<skip>[ \t\r]+|\#[^\n]*)
   | (?P<float>\d[\d_]*\.\d+(?:e[-+]?\d+)?|\d[\d_]*e[-+]?\d+)
-  | (?P<int>0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*)
+  | (?P<int>0[xob]\w+|\d+r\w+|\d[\d_]*)
   | (?P<string>"(?:[^"\\]|\\[\s\S])*"|'[^']*')
   | (?P<ident>[A-Za-z_]\w*)
   | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|\|>|!>|<-|->|<=|>=|==|!=|//|\.\.|[-+*/%^<>=?!&|.,:;(){}\[\]$]) | (?P<atom>@(?:[A-Za-z_]\w*|"(?:[^"\\]|\\[\s\S])*"|'[^']*'))
@@ -489,13 +489,25 @@ class Parser:
         self.expect("]")
         return Node("map", line, keys=keys, items=items) if keys else Node("list", line, items=items)
 
+    def whole_number(self, t):
+        """1_000, 0xff, 0o17, 0b101, and 36rFUNK as in Smalltalk: any base from 2 to 36"""
+        base, letter, digits = re.fullmatch(r"(?:(\d+)([xobr]))?(\w+)", t.text).groups()
+        base = {"x": 16, "o": 8, "b": 2}.get(letter) or int(base or 10)
+        if not 2 <= base <= 36:
+            self.fail(f"a base goes from 2 to 36, not {base}", t.line)
+        digits = digits.replace("_", "")
+        for c in digits:
+            if not c.isascii() or int(c, 36) >= base:
+                self.fail(f"{c} is no digit in base {base}", t.line)
+        return int(digits, base) if digits else self.fail(f"{t.text} has no digits", t.line)
+
     def primary(self):
         t = self.t
         if self.at("{"):
             return self.block()
         self.take()
         if t.kind == "int":
-            return Node("lit", t.line, value=int(t.text.replace("_", ""), 0 if t.text[:2] in ("0x", "0b") else 10))
+            return Node("lit", t.line, value=self.whole_number(t))
         if t.kind == "float":
             return Node("lit", t.line, value=float(t.text.replace("_", "")))
         if t.kind in ("string", "atom"):

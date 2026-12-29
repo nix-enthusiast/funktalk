@@ -288,6 +288,18 @@ Integer extend [
         text := self printStringBase: 2.        "such as 2r101"
         ^ text copyFrom: 3 to: text size
     ]
+    "As text, in any base from 2 to 36: 255.base(16)"
+    base: base [
+        | text |
+        Integer checkBase: base.
+        self < 0 ifTrue: [^ '-' , (self negated base: base)].
+        text := self printStringBase: base.     "such as 16rFF"
+        ^ text copyFrom: (text indexOf: $r startingAt: 1) + 1 to: text size
+    ]
+    Integer class >> checkBase: base [
+        (base isInteger and: [base between: 2 and: 36]) ifFalse: [
+            ^ Bug signal: 'a base goes from 2 to 36, not ' , base repr]
+    ]
     bits: name [ ^ self ]
 
     "Arithmetic shifts: << n multiplies by 2^n, >> n divides and rounds down, so
@@ -885,6 +897,21 @@ String extend [
             count := count + 1].
         count = 0 ifTrue: [self notNumber].
         ^ {value. count}
+    ]
+    "A whole number in another base: 'ff' number: 16"
+    number: base [
+        | value digits negative digit |
+        Integer checkBase: base.
+        negative := self size > 1 and: [(self at: 1) = $-].
+        digits := (negative ifTrue: [self copyFrom: 2 to: self size] ifFalse: [self]) upper.
+        digits isEmpty ifTrue: [^ self notNumber].
+        value := 0.
+        1 to: digits size do: [:i |
+            digit := ('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ' indexOf: (digits at: i) startingAt: 1) - 1.
+            (digit >= 0 and: [digit < base]) ifFalse: [
+                ^ NumberError new receiver: self; signal: self repr , ' is not a number in base ' , base text].
+            value := value * base + digit].
+        ^ negative ifTrue: [value negated] ifFalse: [value]
     ]
     notNumber [ ^ NumberError new receiver: self; signal: self repr , ' is not a number' ]
     "Without the line ends, and without an empty last line."

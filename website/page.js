@@ -363,6 +363,12 @@ try {
     button.onclick = () => { if (!asking) put(text); };
     $("examples").append(button);
   }
+  if (info.logo) {
+    const logo = new Image();
+    logo.src = "github-mark.svg";
+    logo.alt = "";
+    logo.onload = () => { $("source").querySelector(".branch").remove(); $("source").append(logo); };
+  }
   if (info.repository) { $("source").href = info.repository; $("source").hidden = false; }
   banner();
   ready();

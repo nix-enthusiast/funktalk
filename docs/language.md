@@ -210,6 +210,17 @@ These are slower than ordinary fields. In all other classes an unknown name is a
 
 There is no `break`. `return` leaves the function around the loop.
 
+## Numbers
+
+    1_000     3.14     1.5e-3
+    0xff     0o17     0b101           # hex, octal and binary, as in C
+    16rFF     8r17     36rFUNK        # any base from 2 to 36, as in Smalltalk
+    255.hex     5.binary              # "ff" and "101"
+    36rFUNK.base(22)                  # "33A0G", the text in any base
+    "ff".number(16)                   # and back
+
+Whole numbers have no limit but the memory. `7 / 2` is `3.5` and `7 // 2` is `3`.
+
 ## Lists
 
     list = [3, 1, 2]               # counts from 1, can grow
@@ -239,7 +250,8 @@ contain a `'`. Both give the same kind of text, and both may have several lines:
 A `\` at the end of a line in `"..."` joins it with the next one.
 
 Texts count letters as you see them: `$"çay"` is 3, `"çay"[1]` is `"ç"` and `$"🤷🏻‍♂️"` is 1, even
-if Unicode needs five numbers for it. Texts never change, `+` makes a new one. They have `upper lower split lines number size contains
+if Unicode needs five numbers for it. Texts never change, `+` makes a new one. They have
+`upper lower split lines number size contains
 reversed letters isLetter isDigit isSpace`. `"ç".bytes` has the bytes in UTF-8 and
 `bytes.decode` turns them back. `"ç".code` is 231 and `231.letter` is `"ç"`. `"❤️".codes` has
 all numbers of a text, `[10084, 65039]`. Texts are equal if these are the same, so a `ç` made

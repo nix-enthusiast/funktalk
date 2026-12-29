@@ -53,6 +53,7 @@ Rules that are easy to get wrong:
 - `(a, b)` and `(a, b, c)` are tuples, which never change. Blocks with several parameters take them apart, `pairs.for({ a, b | ... })`, and so does `(a, b) = (b, a)`.
 - `@red` is an atom, `"..."` has escapes, `'...'` is raw. Texts never change. A letter is what a person sees as one, so `$"❤️"` is 1.
 - `print` ends the line, `printf` does not. `%d` needs a number, `%s` takes anything, `%%` is a percent sign. There is no interpolation in texts.
+- Numbers: `0xff`, `0o17`, `0b101`, or any base as `36rFUNK`. `n.base(8)` makes a text, `"17".number(8)` reads it.
 - `^` is a power, `//` divides and rounds down, `and` and `or` are words. On integers `and`, `or` and `xor` work on the bits.
 - Modules: `std = include("std")`, then `std.math.sqrt(2)`. `std` has `math`, `random`, `files`, `time` and `continuations`.
 - Processes: `{ me | x <- me; x * 2 -> me } & worker`, then `5 -> worker` and `answer <- worker`.

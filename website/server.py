@@ -20,6 +20,7 @@ SQUEAK = {"name": "Squeak 6.1", "download": "squeak.zip",
           "source": "https://files.squeak.org/6.1/Squeak6.1-23976-32bit/Squeak6.1-23976-32bit.zip"}
 IDE = HERE.parent / "ide"
 DESKTOP = HERE.parent / "vm/prebuilt/desktop.wasm"
+LOGO = HERE / "github-mark.svg"          # the corner of the page shows it if it is there
 SQUEAK_PAGES = "index.html", "page.js", "worker.js", "disk.js"
 LIMIT = 4 << 20                         # bytes in a request
 SECONDS = 10                            # to compile one input
@@ -41,7 +42,7 @@ def examples():
 def describe(**more):
     """info.json, what the page has to know."""
     return {"memory": host.HEAP // 1024 + 256, "room": host.HEAP - session.stkc.EDEN,
-            "leastRoom": session.stkc.LEAST_ROOM, "examples": examples(), **more}
+            "leastRoom": session.stkc.LEAST_ROOM, "examples": examples(), "logo": LOGO.exists(), **more}
 
 def fetch_squeak():
     """An open reply from squeak.org."""
@@ -120,6 +121,8 @@ class Handler(BaseHTTPRequestHandler):
         name = "index.html" if path == "/" else path[1:]
         if name in ("index.html", "style.css", "page.js", "vm.js"):
             self.reply(200, TYPES[pathlib.Path(name).suffix], (HERE / name).read_bytes())
+        elif name == LOGO.name and LOGO.exists():
+            self.reply(200, "image/svg+xml", LOGO.read_bytes())
         elif name.endswith((".txt", ".md")) and name in (found := texts()):
             self.reply(200, "text/plain; charset=utf-8", found[name].encode())
         elif name == "squeak/" or name in [f"squeak/{n}" for n in SQUEAK_PAGES]:

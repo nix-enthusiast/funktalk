@@ -39,6 +39,10 @@ b
 c"
 y }'
 rejects "unknown escape" 'Main: { "a\q" }'
+rejects "2 is no digit in base 2" 'Main: { 2r102 }'
+rejects "8 is no digit in base 8" 'Main: { 0o18 }'
+rejects "a base goes from 2 to 36, not 40" 'Main: { 40r1 }'
+rejects "0x_ has no digits" 'Main: { 0x_ }'
 rejects "a range has one" 'Main: { 1..2..3 }'
 rejects "class body goes in braces" $'class Person:\n  init: { self | 1 }\nMain: { 1 }'
 rejects "f takes 1 argument, not 2" 'f: { a | a } Main: { f(1, 2) }'

@@ -64,7 +64,7 @@ Number extend [ Number class >> helpText [ ^ 'a number
   times(block)           3.times({ print("hi") })
 Whole numbers also have
   << >> and or xor not   on the bits
-  hex' ] ]
+  hex  binary  base(n)   as text: 255.hex is "ff", 255.base(8) is "377"' ] ]
 String extend [ String class >> helpText [ ^ 'a text
   + text                 joins two, a number is made into text first
   [n]  [2..4]            the letter at n, counted from 1, and a part
@@ -75,7 +75,7 @@ String extend [ String class >> helpText [ ^ 'a text
   contains(text)
   split(letters)         the parts between any of these letters
   lines
-  number                 a NumberError if it is not one' ] ]
+  number  number(base)   a NumberError if it is not one' ] ]
 SequenceableCollection extend [ SequenceableCollection class >> helpText [ ^ 'a list
   [n]  [n] = value       counted from 1
   add(value)  remove(value)
