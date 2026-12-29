@@ -2,7 +2,7 @@
 """The VM with a screen, and the server that gives it files.
 
   nix develop -c python3 tests/ide.py"""
-import http.client, json, os, pathlib, struct, subprocess, sys, tempfile, threading
+import http.client, json, os, pathlib, shutil, struct, subprocess, sys, tempfile, threading
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "ide")]
@@ -145,6 +145,18 @@ import server as website
 with tempfile.TemporaryDirectory() as d:
     subprocess.run([sys.executable, ROOT / "website/static.py", d, "--no-squeak"], check=True, capture_output=True)
     files = {p.name: p.read_bytes() for p in pathlib.Path(d, "squeak").iterdir()}
+    # The compiler that the browser gets, with nothing around it but what is in its zip.
+    alone = pathlib.Path(d, "alone")
+    shutil.unpack_archive(pathlib.Path(d, "compiler.zip"), alone)
+    r = subprocess.run([sys.executable, "-I", "-c", """if 1:
+        import struct, sys
+        sys.path.insert(0, sys.argv[1] + "/tools")
+        import session
+        fresh = open(sys.argv[1] + "/fresh.image", "rb").read()
+        text = b'include("std"); class Time { }; print([a in [1], b in [2] | a: b])'
+        ok, what, image = session.answer(struct.pack("<I", len(text)) + text + fresh, session.library(fresh), 1 << 20)
+        print(ok, what, len(image) > len(fresh))""", alone], capture_output=True, text=True, cwd=d)
+    check("the compiler of the website without a server", (r.stdout, r.stderr), ("True ['Time'] True\n", ""))
 server = website.Server(("127.0.0.1", 0), website.Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 def get(path):
