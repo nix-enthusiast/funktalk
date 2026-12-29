@@ -4,7 +4,8 @@ A module is an object: a class whose class methods are the module's functions,
 and that answers its classes. So `geo.area(3)` is an ordinary message. Includes
 are resolved while compiling, only modules that are used become part of the image.
 
-  include("std")            the directory lib/std, one module for each file
+  include("core")           the directory lib/core, one module for each file
+  include("std")            the same and those in lib/std, not for packages with base = "core"
   include("name")           a library that disco.toml lists, see packages.py
   include("dir/file.funk")  a file, relative to the one that includes it
 
@@ -15,6 +16,7 @@ from stkc import CompileError, Node
 
 PREFIX = "mod "
 STD = pathlib.Path(__file__).parent.parent / "lib/std"
+LIBRARY = {"std": (packages.CORE, STD), "core": (packages.CORE,)}
 
 def project_main(folder):
     """The first file of the program in a folder."""
@@ -44,17 +46,19 @@ class SourceModule(Module):
         return f.include(name) if name in f.includes else None
 
 class Folder(Module):
-    """std. Its files are only loaded when somebody asks for them."""
-    def __init__(self, id, folder, registry):
-        super().__init__(id)
-        self.folder, self.registry, self.parts = folder, registry, {}
+    """std, or core. Its files are only loaded when somebody asks for them. In the image core
+    is a part of std and has no module of its own."""
+    def __init__(self, title, registry, whole=None):
+        super().__init__("std")
+        self.title, self.registry, self.parts = title, registry, whole.parts if whole else {}
+        self.files = {p.stem: p for folder in LIBRARY[title] for p in folder.glob("*.funk")}
     def names(self):
-        return sorted(p.stem for p in self.folder.glob("*.funk"))
+        return sorted(self.files)
     def member(self, name):
         if name not in self.parts:
             if name not in self.names():
                 return None
-            self.parts[name] = self.registry.load(self.folder / f"{name}.funk", f"{self.id}/{name}")
+            self.parts[name] = self.registry.load(self.files[name], f"{self.id}/{name}")
         return Ref("module", self.parts[name])
     def whole(self):
         for n in self.names():
@@ -88,29 +92,36 @@ class Modules:
         self.found, self.order, self.lock = {}, [], None
         self.documented = False     # does the image need texts for help()?
 
-    def find(self, spec, path):
-        """path: the file with the include. Raises CompileError with only a message."""
-        if spec == "std":
-            return self.in_image("std") or self.found.setdefault("std", Folder("std", STD, self))
+    def find(self, spec, path, base):
+        """path: the file with the include, base: what it may use.
+        Raises CompileError with only a message."""
+        if spec in LIBRARY:
+            if spec == "std" and base == "core":
+                raise CompileError("std is not for packages with base = \"core\". include(\"core\") has what works everywhere")
+            std = self.in_image("std") or self.found.setdefault("std", Folder("std", self))
+            return std if spec == "std" or isinstance(std, ImageModule) else Folder("core", self, std)
         if spec.endswith(".funk"):
             full = pathlib.Path(os.path.dirname(path), spec)
             id = os.path.normpath(full if self.files else spec).replace(os.sep, "/")
         elif re.fullmatch(r"\w[\w-]*", spec):
             id = "lib:" + spec
         else:
-            raise CompileError(f"include takes \"std\", the name of a library or a .funk file, not \"{spec}\"")
+            raise CompileError(f"include takes \"std\", \"core\", the name of a library or a .funk file, not \"{spec}\"")
         if known := self.in_image(id):
             return known
         if not self.files:
-            raise CompileError(f"cannot include \"{spec}\" here, only \"std\"")
+            raise CompileError(f"cannot include \"{spec}\" here, only \"std\" and \"core\"")
         if spec.endswith(".funk"):
             if not full.is_file():
                 raise CompileError(f"there is no file {full}")
+            packages.fits(spec, packages.base_of(full), f"what includes it", base)
             return self.load(full, id)
         user = packages.package_of(path)
         if self.lock is None:                   # the program's own package decides, for all of them
             self.lock = packages.read_lock(user.folder) if user else {}
-        return self.load(packages.find_library(spec, user, self.lock), id)
+        file = packages.find_library(spec, user, self.lock)
+        packages.fits(spec, packages.base_of(file), user.name if user and user.name else "this file", base)
+        return self.load(file, id)
 
     def in_image(self, id):
         return ImageModule(id, self.front.img) if self.front.img.named.get(PREFIX + id) else None
@@ -123,14 +134,14 @@ class Modules:
             id = next(i for i in (id, *(f"{id}~{n}" for n in range(2, 1000))) if i not in taken)
             m = self.found[key] = SourceModule(id)      # before reading it: modules may include each other
             self.order.append(m)
-            shown = f"std/{path.name}" if path.parent == STD else str(path)
+            shown = f"{path.parent.name}/{path.name}" if path.parent in LIBRARY["std"] else str(path)
             try:
                 text = path.read_text()
             except (OSError, UnicodeDecodeError) as e:
                 raise CompileError(f"cannot read {path}: {e}")
             f = self.front
             m.front = funktalk.Lowering(f.img, [], f.library, self, m)
-            m.front.common = f.common
+            m.front.common, m.front.base = f.common, packages.base_of(path)
             parser = funktalk.Parser(text, shown)
             m.front.doc = parser.file_doc()
             m.front.define(shown, parser.file())

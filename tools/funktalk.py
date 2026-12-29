@@ -9,7 +9,7 @@ Blocks are { params | statements } and evaluate to their last expression.
 """
 import copy, difflib, pathlib, re
 from stkc import CompileError, Node, Sym, has_real_block
-import modules
+import modules, packages
 
 TOKEN = re.compile(r'''
     (?P<nl>\n) | (?P<skip>[ \t\r]+|\#[^\n]*)
@@ -38,6 +38,7 @@ BUILTINS = {"print": None, "printf": None, "eprint": None, "format": None, "inpu
             "error": 1, "read": 1, "write": 2, "append": 2, "sleep": 1, "include": 1, "help": 1,
             "load": 1, "save": 1}
 OPTIONAL = {"help", "load", "save"}      # a program may use these names for itself
+ONLY_STD = {"read", "write", "append", "load", "save", "help"}     # not on a device without files
 
 # Classes that belong to FunkTalk. The rest of what is in the image is Smalltalk's own, and
 # a program may have a Time or a Point itself. Such a class gets another global name.
@@ -624,12 +625,14 @@ class Lowering:
         self.modules, self.module = registry or modules.Modules(self), module
         self.home = module.global_name if module else "Main"
         self.path, self.fields, self.cls, self.doc = "", [], None, ""
+        self.base = None            # "core" or "std", see packages.py
         self.hidden = set(img.named) - LANGUAGE
         self.common = {s.data.decode() for s in img.methods(img.named["Object"])}
         for path, defs in program:
             self.define(path, defs)
 
     def define(self, path, defs):
+        self.base = self.base or packages.base_of(path)
         seen = set()
         for d in defs:
             kinds = [self.classes, self.functions, self.includes]
@@ -654,7 +657,7 @@ class Lowering:
             if len(n.args) != 1 or n.args[0].kind != "lit" or type(n.args[0].value) is not str:
                 self.fail(n, "include takes one text in quotes, because it is looked up before the program runs")
             try:
-                return modules.Ref("module", self.modules.find(n.args[0].value, self.path))
+                return modules.Ref("module", self.modules.find(n.args[0].value, self.path, self.base or "std"))
             except CompileError as e:           # errors inside a module name their own place
                 raise e if re.match(r"[^ ]+:\d+: ", str(e)) else CompileError(f"{self.path}:{n.line}: {e}")
         if n.kind == "get":
@@ -665,6 +668,8 @@ class Lowering:
     def member(self, n, module, x):
         found = module.member(x)
         if not found:
+            if module.title == "core" and (modules.STD / f"{x}.funk").is_file():
+                self.fail(n, f"{x} is not in core, only in std")
             close = difflib.get_close_matches(x, module.names(), 1)
             names = sorted(module.names())
             hint = f", did you mean '{close[0]}'?" if close else \
@@ -1102,8 +1107,13 @@ class Lowering:
         close = difflib.get_close_matches(x, known, 1)
         self.fail(n, f"unknown name '{x}'" + (f", did you mean '{close[0]}'?" if close else ""))
 
+    def in_base(self, n, f):
+        if f in ONLY_STD and self.base == "core" and f not in self.functions:
+            self.fail(n, f"{f} is only in std, and this is for base = \"core\"")
+
     def call_function(self, n, f, args):
         l = n.line
+        self.in_base(n, f)
         if f in self.functions:
             want = len(self.functions[f].block.params)
             if want != len(args):
@@ -1368,6 +1378,7 @@ class Lowering:
         if ref := self.static(n, scope):        # include("...") itself
             return self.whole(l, ref)
         if f.kind == "name" and f.name == "help" and not scope.find("help") and "help" not in self.functions:
+            self.in_base(n, "help")
             return self.help(n, scope)
         if ref := self.static(f, scope):
             return self.call_ref(n, ref, [self.expr(a, scope) for a in n.args])

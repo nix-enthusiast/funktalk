@@ -10,7 +10,9 @@ the [README](../README.md) and the [language](language.md).
     funkc/      the compiler written anew in FunkTalk. So far only its lexer
     lib/        what every program is built on, in Smalltalk
       funk/     the FunkTalk part of that: built-ins, channels, images, help
-      std/      the standard library, in FunkTalk
+      core/     the part of the standard library that works everywhere, in FunkTalk
+      std/      the rest of it. Nothing in core/ may use files or a network, and the
+                compiler makes sure of that
     vm/         the WebAssembly platform layer
       prebuilt/ the VM and the tiny image that everybody uses
     vmmaker/    changing the VM's own source, see its README

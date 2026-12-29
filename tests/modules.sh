@@ -37,7 +37,7 @@ rejects "broken.funk:2: the block opened on line 1 is never closed" $'x = includ
 rejects "wrong.funk:1: unknown name 'y'" $'x = include("wrong.funk")\nMain: { 1 }'
 rejects "refers to itself" $'b = include("loop.funk").a\nMain: { 1 }'
 rejects "include takes one text in quotes" 'Main: { x = "std"; include(x) }'
-rejects "include takes \"std\"" $'x = include("std/math")\nMain: { 1 }'
+rejects "include takes \"std\", \"core\"" $'x = include("std/math")\nMain: { 1 }'
 rejects "= is only for include" $'x = 3\nMain: { x }'
 rejects "std is defined twice" "$std"$'\nstd: { 1 }\nMain: { 1 }'
 rejects "'std' is already the name of an include" "$std"$'\nMain: { std = 1 }'

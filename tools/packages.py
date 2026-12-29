@@ -4,18 +4,25 @@ only reads, and by disco, which installs.
   [package]
   name = "app"
   version = "0.1.0"
+  base = "core"             # or "std", which it is if nothing is said
 
   [dependencies]
   greet = { path = "../greet" }
   json = { git = "https://example.com/json", tag = "v1.2.0" }     # or branch, or rev
 
 A program starts in src/main.funk, a library in src/lib.funk. Packages from git are
-kept in ~/.disco/lib/<name>/<tag>-<commit>. disco.lock says which commit."""
+kept in ~/.disco/lib/<name>/<tag>-<commit>. disco.lock says which commit.
+
+core is what works everywhere, also on a device without files. std is core and the rest.
+Everything that a core package uses has to be in core, libraries too."""
 import functools, json, os, pathlib, re, tomllib
 from stkc import CompileError
 
 NAME = re.compile(r"[A-Za-z_][\w-]*")
 REFS = ("tag", "branch", "rev")
+BASES = ("core", "std")                         # each one has all of those before it
+RESERVED = {*BASES}                             # no names for a library
+CORE = pathlib.Path(__file__).parent.parent / "lib/core"
 
 def library_folder():
     return pathlib.Path(os.environ.get("DISCO_HOME") or pathlib.Path.home() / ".disco") / "lib"
@@ -30,7 +37,7 @@ class Dependency:
     def __init__(self, name, spec, where):
         def fail(msg):
             raise CompileError(f"{where}: {name}: {msg}")
-        if not NAME.fullmatch(name) or name == "std":
+        if not NAME.fullmatch(name) or name in RESERVED:
             fail("this cannot be the name of a library")
         if isinstance(spec, str):
             fail(f"there is no registry yet, so a version is not enough. Use {{ git = \"...\", tag = \"{spec}\" }} or {{ path = \"...\" }}")
@@ -64,8 +71,11 @@ class Package:
         if "package" not in data and data:
             raise CompileError(f"{toml}: name and version go under [package]")
         self.name = info.get("name") if isinstance(info, dict) else None
-        if "package" in data and (not isinstance(self.name, str) or not NAME.fullmatch(self.name) or self.name == "std"):
+        if "package" in data and (not isinstance(self.name, str) or not NAME.fullmatch(self.name) or self.name in RESERVED):
             raise CompileError(f"{toml}: [package] needs a name, made of letters, digits, _ and -")
+        self.base = info.get("base", "std") if isinstance(info, dict) else "std"
+        if self.base not in BASES:
+            raise CompileError(f"{toml}: base is \"core\" or \"std\"")
         deps = data.get("dependencies", {})
         if not isinstance(deps, dict):
             raise CompileError(f"{toml}: dependencies is a table: [dependencies]")
@@ -96,6 +106,18 @@ def package_of(path):
         if (folder / "disco.toml").is_file():
             return package(folder)
     return None
+
+def base_of(path):
+    """What a file may use: core or std"""
+    if pathlib.Path(path).parent == CORE:
+        return "core"
+    p = package_of(path)
+    return p.base if p else "std"
+
+def fits(name, base, user, user_base):
+    """Can something with this base be part of something with that one? Stops if not."""
+    if BASES.index(base) > BASES.index(user_base):
+        raise CompileError(f"{name} has base = \"{base}\", but {user} has base = \"{user_base}\"")
 
 def read_lock(folder):
     """{(name, git, ref): commit}"""

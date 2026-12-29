@@ -114,5 +114,21 @@ printf 'words = { path = "../words" }\n' >> disco.toml; rm -r tests; git init -q
 cd ..; disco new clean 2> /dev/null; cd clean; mkdir -p "$DISCO_HOME/lib/sly/words"; cp "$tmp/words/disco.toml" "$DISCO_HOME/lib/sly/words/"
 expect "path out of a repository" "outside its own repository" disco add sly --git "file://$tmp/sly"
 
+# core and std
+cd "$tmp"; disco new tiny --core 2> /dev/null; disco new pure --lib --core 2> /dev/null; disco new big --lib 2> /dev/null; cd tiny
+program() { echo "$1" > src/main.funk; }
+program 'Main: { print(include("core").math.gcd(12, 18)) }'; expect "core runs" "6" disco run
+program 'Main: { all = include("core"); print([all].size) }'; expect "all of core is core" "1" disco run
+program 'Main: { include("std").math.pi }'; expect "no std in core" 'std is not for packages with base = "core"' disco run
+program 'Main: { include("core").files.exists("x") }'; expect "no files in core" "files is not in core, only in std" disco run
+program 'Main: { read("x") }'; expect "no read in core" "read is only in std" disco run
+program 'Main: { ["x"].map(read) }'; expect "not as a value either" "read is only in std" disco run
+program 'Main: { help(1) }'; expect "no help in core" "help is only in std" disco run
+expect "no std library" 'big has base = "std", but tiny has base = "core"' disco add big --path ../big
+program 'Main: { include("../../big/src/lib.funk").hello("you") }'; expect "no std file" 'has base = "std"' disco run
+disco add pure --path ../pure 2> /dev/null; program 'Main: { print(include("pure").hello("you")) }'; expect "core library" "Hello, you!" disco run
+sed 's/base = "core"/base = "tiny"/' disco.toml > new.toml; mv new.toml disco.toml; expect "unknown base" 'base is "core" or "std"' disco run
+cd ../big; disco add pure --path ../pure 2> /dev/null; echo 'hello: { name | include("pure").hello(name) }' > src/lib.funk; expect "core in std" "passed" disco test
+
 echo "$good passed, $bad failed"
 [ "$bad" = 0 ]

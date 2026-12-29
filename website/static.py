@@ -48,7 +48,7 @@ def main():
         shutil.copyfile(host.ROOT / name, a.folder / f"{pathlib.Path(name).stem}.txt")
     with zipfile.ZipFile(a.folder / "compiler.zip", "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("fresh.image", fresh)
-        for f in sorted([*host.ROOT.glob("tools/*.py"), *host.ROOT.glob("lib/std/*.funk"), session.funktalk.PRELUDE]):
+        for f in sorted([*host.ROOT.glob("tools/*.py"), *host.ROOT.glob("lib/std/*.funk"), *host.ROOT.glob("lib/core/*.funk"), session.funktalk.PRELUDE]):
             z.write(f, f.relative_to(host.ROOT))
     print(f"{a.folder}: {sum(f.stat().st_size for f in a.folder.rglob('*')) // 1024} KB")
 

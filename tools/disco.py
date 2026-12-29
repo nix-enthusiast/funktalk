@@ -92,6 +92,7 @@ def install(root, update=False):
                 if dep.key not in lock:
                     lock[dep.key] = fetch(dep, old.get(dep.key))
                 todo.append(Package(dep.store(lock[dep.key])))
+                packages.fits(dep.name, todo[-1].base, p.name, p.base)
                 continue
             folder, store = p.path_of(dep), os.path.realpath(packages.library_folder())
             mine = os.path.realpath(p.folder)
@@ -100,6 +101,7 @@ def install(root, update=False):
                 fail(f"{p.name} depends on {dep.name} by a path outside its own repository")
             todo.append(Package(folder))
             check(dep, todo[-1])
+            packages.fits(dep.name, todo[-1].base, p.name, p.base)
     packages.write_lock(root.folder, lock)
     return lock
 
@@ -133,12 +135,12 @@ def change_dependency(root, name, spec):
 def do_new(a):
     folder = pathlib.Path(a.name)
     name = folder.name
-    if not packages.NAME.fullmatch(name) or name == "std":
+    if not packages.NAME.fullmatch(name) or name in packages.RESERVED:
         fail(f"a name has letters, digits, _ and -, and starts with a letter: {name}")
     if folder.exists():
         fail(f"{folder} exists already")
     files = {
-        "disco.toml": f'[package]\nname = "{name}"\nversion = "0.1.0"\n\n[dependencies]\n',
+        "disco.toml": f'[package]\nname = "{name}"\nversion = "0.1.0"\n' + 'base = "core"\n' * a.core + '\n[dependencies]\n',
         ".gitignore": "/target\n",
     }
     if a.lib:
@@ -244,6 +246,7 @@ def main():
     p = command("new", do_new, "start a project")
     p.add_argument("name")
     p.add_argument("--lib", action="store_true", help="a library instead of a program")
+    p.add_argument("--core", action="store_true", help="for devices too: only what works without files and a network")
     p = command("add", do_add, "add a library to this project")
     p.add_argument("name")
     g = p.add_mutually_exclusive_group(required=True)

@@ -464,13 +464,27 @@ has no variables of its own: state belongs in an object, like the generator belo
 
 | Module | What is in it |
 |---|---|
-| `std.math` | `pi e sqrt abs floor ceiling round sin cos tan exp ln log min max clamp sum mean gcd lcm` |
-| `std.random` | `generator() seeded(n)`, which have `int(low, high) next pick(list) shuffle(list)` |
+| `core.math` | `pi e sqrt abs floor ceiling round sin cos tan exp ln log min max clamp sum mean gcd lcm` |
+| `core.random` | `generator() seeded(n)`, which have `int(low, high) next pick(list) shuffle(list)` |
 | `std.files` | `exists(name) lines(name) writeLines(name, list) copy(from, to)` |
-| `std.time` | `now unix measure(block)` |
-| `std.continuations` | `mark(block) capture(block) choose(list)`, see below |
+| `core.time` | `now unix measure(block)` |
+| `core.continuations` | `mark(block) capture(block) choose(list)`, see below |
 
-At the prompt of the website only `std` can be included.
+`std` has everything that `core` has, so `std.math` and `core.math` are the same. At the prompt
+of the website only these two can be included.
+
+### `core` and `std`
+
+`core` is what works everywhere, also on a small device without files and a network: the
+language, `print` and `input`, and the modules above that begin with `core`. `std` is all of
+that and the rest: `read`, `write`, `append`, `load`, `save`, `help` and `std.files`.
+
+A project says in its `disco.toml` which one it needs:
+
+    base = "core"             # or "std", which it is if nothing is said
+
+Then everything it uses has to be in `core`, its libraries too, and the compiler refuses the
+rest. A library with `base = "core"` can be used by everybody.
 
 `std.continuations` gives you the rest of the work as a value. `capture` stops and
 hands its block everything that is left to do up to `mark`, and `run` does it, as often
@@ -507,7 +521,7 @@ A program only carries these texts if one of its own files calls `help`.
 
 ## Projects and `disco`
 
-    disco new app                       # a program. --lib makes a library
+    disco new app                       # a program. --lib makes a library, --core one for devices
     disco add json --git https://example.com/json --tag v1.2.0
     disco add greet --path ../greet
     disco run -- arguments
@@ -520,6 +534,7 @@ project:
     [package]
     name = "app"
     version = "0.1.0"
+    base = "std"              # or "core", see above
 
     [dependencies]
     json = { git = "https://example.com/json", tag = "v1.2.0" }     # or branch, or rev
