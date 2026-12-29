@@ -1,1 +1,3 @@
-print("Hello from Smalltalk!")
+name = "world"
+print("Hello from FunkTalk!")
+printf("Hello, %s!\n", name)

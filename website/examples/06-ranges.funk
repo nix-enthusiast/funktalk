@@ -1,0 +1,13 @@
+## Any class with + and <= can be the end of a range.
+class Time {
+  MIN: { 60 }
+  init: { self, seconds | self.seconds = seconds }
+  text: { self | format("%02d:%02d", self.seconds // 60, self.seconds % 60) }
+  +: { self, seconds | Time.init(self.seconds + seconds) }
+  <=: { self, other | self.seconds <= other.seconds }
+}
+start = Time.init(9 * 60)
+(start..start + 5 * 60:Time.MIN).for({ t | print(t) })
+
+letters = "FunkTalk"
+print((1..10:3).asList, letters[5..], letters[..:-1], (1..100).sum)

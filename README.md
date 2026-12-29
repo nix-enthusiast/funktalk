@@ -13,7 +13,7 @@ FunkTalk may change a lot, so don't be surprised if you see a huge influx of com
 
 Known gaps:
 
-- No networking or raw bytes
+- No networking
 - No timeout for `<-`
 - `input` makes every process wait
 - Running completely out of memory can end the program without an error to catch
@@ -29,7 +29,7 @@ WebAssembly. **[Try it in your browser](https://nix-enthusiast.github.io/funktal
 fib: { n | n < 2 ? n ! fib(n - 1) + fib(n - 2) }
 
 Main: {
-  print(1.to(12).map({ n | fib(n) }))
+  print((1..12).map({ n | fib(n) }))
   { "forty-two".number } ? { n | print(n) } ! NumberError { e | print("sorry:", e.text) }
 
   { sleep(0.2); "tea is ready" } & kettle
@@ -50,7 +50,7 @@ tea is ready
 - **One idea for choices and errors:** `?` means "that went well" and `!` means "it
   did not".
 - **Processes and channels:** `&` runs a block alongside, `->` sends, `<-` receives.
-- **Small, with a fixed limit:** the VM is about 330 KB, a program about 160 KB, and
+- **Small, with a fixed limit:** the VM is about 350 KB, a program about 190 KB, and
   memory never grows past what the VM was built with.
 - **Living images:** at the prompt everything you define stays, even sleeping
   processes, and you can save it to a file and go on elsewhere.
@@ -103,6 +103,7 @@ disco add json --git https://example.com/json --tag v1.2.0
 
 ## Documentation
 
+- [A tour](docs/tutorial.md), the place to start
 - [The language](docs/language.md), with modules, projects and `disco`
 - [Working on FunkTalk](docs/development.md), and [on its VM with VMMaker](vmmaker/README.md)
 - [`examples/`](examples) and the standard library in [`lib/std/`](lib/std)

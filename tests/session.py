@@ -189,7 +189,7 @@ check(s, "x", lambda out: out == "=> 59" and len(s.image) < size + 2000)
 clean = lambda out: not re.search(r"Error: |Bug|unknown|line \d|pick another", out)
 s = Session()
 c = Session()
-twice = (ROOT / "website/examples/09-continuations.funk").read_text()
+twice = (ROOT / "website/examples/15-continuations.funk").read_text()
 for _ in range(2):                      # the button, pressed again
     check(c, twice, "start\n  the rest, with x = 10\nfirst run gave 11\n  the rest, with x = 20\nsecond run gave 21\nresult 32")
 for p in sorted((ROOT / "website/examples").glob("*.funk")):

@@ -1,0 +1,13 @@
+class Account {
+  opened: { 0 }                                    # belongs to the class
+  opened=: { old, new | new }
+  init: { self, owner | self.owner = owner; self.balance = 0; Self.opened += 1 }
+  balance=: { self, old, new | new < 0 ? { error("not enough money") } ! new }
+  euros: { self | format("%.2f EUR", self.balance / 100) }
+}
+ann = Account.init("Ann")
+bo = Account.init("Bo")
+ann.balance = 1250
+{ ann.balance -= 2000 } ! { e | print(e.text) }
+print(ann.euros, "in", Account.opened, "accounts")
+ann.fields

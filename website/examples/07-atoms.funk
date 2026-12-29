@@ -1,0 +1,13 @@
+## A traffic light. Atoms such as @red are names for its states.
+class Light {
+  init: { self | self.color = @red }
+  next: { self |
+    self.color = [@red: @green, @green: @yellow, @yellow: @red][self.color]
+  }
+  may_go: { self | self.color == @green }
+}
+light = Light.init()
+4.times({
+  printf("%-7s %s\n", light.color, light.may_go ? "go!" ! "wait")
+  light.next()
+})

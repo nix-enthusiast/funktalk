@@ -1,0 +1,11 @@
+text = "the cat and the dog and the bird"
+
+count = [:]
+text.split(" ").for({ word |
+  count[word] = count.has(word) ? count[word] + 1 ! 1
+})
+count.for({ word, n | printf("%-5s %d\n", word, n) })
+
+capitals = [country in ["Greece", "Poland"], city in ["Athens", "Warsaw"] | country: city]
+capitals += ("Spain", "Madrid")
+capitals["Poland"]

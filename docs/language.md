@@ -12,7 +12,19 @@ do is a message. Almost all syntax is one thing: the block, `{ parameters | body
 
 A line ends a statement, unless it stops at an operator, sits inside `( )` or
 `[ ]`, or the next line starts with `.`, `?`, `!`, `and`, `or` or `xor`. A `;`
-also separates statements.
+also separates statements. [The tour](tutorial.md) is a gentler start than this page.
+
+| Elsewhere | Here |
+|---|---|
+| `if (a) x; else y;` | `a ? { x } ! { y }` |
+| `else if` | `a ? x ! b ? y ! z` |
+| `for (i = 1; i <= 10; i++)` | `(1..10).for({ i \| ... })` |
+| `for (x : list)` | `list.for({ x \| ... })` |
+| `while (a)` | `{ a }.while({ ... })` |
+| `while (true)` | `(1..).for({ i \| ... })` |
+| `break` | `return`, in a function around the loop |
+| `try`, `catch` | `{ ... } ! { e \| ... }` |
+| `switch` | a chain of `? !`, or a map: `["a": 1, "b": 2][x]` |
 
 Run it with `funk program.funk`. `funk` alone opens a prompt that remembers what you
 type, and `funk my.image` runs a saved image.
@@ -82,7 +94,7 @@ that fits is used, and other errors go on to whoever called:
 |---|---|
 | `FileError` | `read`, `write`, `append`, `input` |
 | `ImageError` | `load`, `save`, `run` |
-| `IndexError`, `KeyError` | lists and texts, dictionaries and `remove` |
+| `IndexError`, `KeyError` | lists and texts, maps and `remove` |
 | `NumberError` | `"abc".number` |
 | `ZeroDivide` | `/` `//` `%` |
 | `ChannelError` | sending to or receiving from a process that has ended |
@@ -128,45 +140,96 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
 - A method lists `self` before its other parameters if it uses it, and `super` if it
   uses that: `init: { self, super, name | ... }`. Without them it works on the class
   too: `Animal.kinds()`.
-- `self.x = ...` in any method creates a field, which is `nil` until that method runs.
-  Others can read and set it as `obj.x`: these are two methods that the class gets by
-  itself. Write your own to replace them: `x: { self | ... }` to read, and
-  `x=: { self, old, new | new }` to set, where the answer is stored. With one value,
-  `x=: { self, value | ... }` is an ordinary method and stores nothing by itself. Inside the class `self.x` is always the field.
-- `class Foo is Open` lets its objects get more fields while the program runs:
-  `foo.color = "red"`, or `foo.addField(name, value)` when the name is a value too. There
-  are also `getField(name)` and `removeField(name)`.
-- `obj.fields` is a dictionary of the names and values of its fields, in order:
-  `obj.fields.for({ name, value | ... })`. It is a copy, changing it does not change the
-  object. `Dog.fields` has the names, with `nil` for the values.
-- In a class `Self` is the class itself. A method without `self` belongs to the class:
-  `limit: { 100 }` is a constant, `Dog.limit`. For a value that can change, write its
-  setter too. It gets the old and the new value, and its answer is what the class keeps:
-
-      class Dog {
-        count: { 0 }                                  # the first value, runs once
-        count=: { old, new | new < old ? old ! new }  # never goes down
-        init: { Self.count += 1 }
-      }
-
-  Every change goes through that setter, also inside the class. Subclasses share the value.
 - `super.speak()` calls the parent's version.
-- Define `text` to choose how `print` shows an object, and operators by name:
-  `+: { self, other | ... }`
+- Define `text` to choose how `print` shows an object.
 
-## Lists, loops, text
+### Fields
+
+`self.x = ...` in any method creates a field, for all objects of the class. It is `nil`
+until that method runs. `obj.fields` is a map of the names and values, in order. It is a
+copy, so changing it does not change the object. `Dog.fields` has the names, with `nil`.
+
+    class Dog {
+      init: { self, name | self.name = name }
+      birthday: { self | self.age = self.age == nil ? 1 ! self.age + 1 }
+    }
+    Dog.init("Rex").fields.for({ name, value | print(name, value) })
+
+### Getters and setters
+
+Others read and set a field as `obj.x` and `obj.x = 5`. These are two methods that the
+class gets by itself. Write your own to replace them:
+
+    x: { self | ... }                 # what obj.x answers. A field with this name is not needed
+    x=: { self, old, new | new }      # the answer is stored in the field
+    x=: { self, value | ... }         # with one value it is an ordinary method, it stores nothing
+
+`(obj.x = 5)` has the value that was stored in the end. Inside the class `self.x` is always
+the field itself, without these methods.
+
+### Values of the class
+
+A method without `self` belongs to the class, and `Self` is the class. `limit: { 100 }` is a
+constant, `Dog.limit`. A value that can change needs a setter that you write:
+
+    class Dog {
+      count: { 0 }                                  # the first value, runs once
+      count=: { old, new | new < old ? old ! new }  # never goes down
+      init: { Self.count += 1 }
+    }
+
+Every change goes through that setter, also inside the class. Subclasses share the value.
+Without `count=` there, nothing can change `count`.
+
+### Operators of your own
+
+Name a method like the operator: `+: { self, other | ... }`. These work: `+ - * / // % ^ ==
+!= < > <= >= << >>`. `a += b` uses your `+`. `!=` follows `==` by itself, but `<`
+does not give you `>`.
+
+### Open classes
+
+`class Foo is Open` lets every object get fields of its own while the program runs:
+
+    foo.color = "red"             # a new field, if the class has none with this name
+    foo.addField(name, value)     # when the name is a value too
+    foo.getField(name)
+    foo.removeField(name)
+
+These are slower than ordinary fields. In all other classes an unknown name is an error.
+
+## Loops
+
+    (1..10).for({ i | print(i) })
+    list.for({ x | print(x) })
+    { n > 0 }.while({ n -= 1 })
+    3.times({ print("hi") })
+
+There is no `break`. `return` leaves the function around the loop.
+
+## Lists
 
     list = [3, 1, 2]               # counts from 1, can grow
     list.add(5); list[1] = 4
-    list.for({ x | print(x) })
     list.filter({ x | x > 1 }).map({ x | x * x }).reduce(0, { a, b | a + b })
-    { n > 0 }.while({ n -= 1 })
-    (1..10).for({ i | print(i) })
-    3.times({ print("hi") })
+
+Lists also have `size contains any all join reversed sorted remove first last`, and
+`help([])` shows everything. `$list` is short for `list.size`, for anything with a size.
+`$` takes everything up to the next operator: `$self.items + 1` is `(self.items.size) + 1`.
+
+`[... | ...]` makes a list from others. Several go side by side, until the shortest ends:
+
+    [x in 1..5 | x * x]
+    [i in 1.., x in list | (i, x)]
+
+## Texts
 
 Texts count letters, whatever their size: `$"çay"` is 3, `"çay"[1]` is `"ç"`. They never
-change, `+` makes a new one. `"ç".bytes` has the bytes in UTF-8 and `bytes.decode` turns
-them back. `"ç".code` is 231 and `231.letter` is `"ç"`.
+change, `+` makes a new one. They have `upper lower split lines number size contains
+reversed letters isLetter isDigit isSpace`. `"ç".bytes` has the bytes in UTF-8 and
+`bytes.decode` turns them back. `"ç".code` is 231 and `231.letter` is `"ç"`.
+
+## Ranges
 
 A range goes from one end to the other, both included:
 
@@ -175,6 +238,7 @@ A range goes from one end to the other, both included:
     list[2..4]     list[3..]     "hello"[..:-1]
     (1..10).map({ i | i * i })     (1..).take(5)     (1..9:2).has(4)
 
+`..` binds more loosely than `+` and more tightly than `==`: `1..n + 1` ends at `n + 1`.
 A range without an end works with `for`, `has` and `take`. Every class that has `+` and
 `<=` can be an end. Add `first`, where `..x` starts, and `step`, for when none is given:
 
@@ -188,30 +252,36 @@ A range without an end works with `for`, `has` and `take`. Every class that has 
     }
     (Time.init(60)..Time.init(360):60).for({ t | printf("%d ", t) })
 
-Lists also have `size contains any all join reversed sorted remove`. Texts have
-`upper lower split lines number size contains reversed`. `help([])` and
-`help("")` show everything. `$list` is short for `list.size`, for anything with a size.
+## Maps and pairs
 
 Maps have a key for each value, in the order in which they came:
 
     ages = ["Ann": 30, "Bo": 25]          # [:] is an empty one
-    ages["Ann"]     ages.has("Bo")        # has asks for a key
+    ages["Ann"]                           # a KeyError if it is not there
+    ages.has("Bo")                        # asks for a key
     ages["Cy"] = 41                       # changes it
     more = ages + ("Di", 7)               # a new one, with a pair or another map
-
-`(a, b)` is a pair, with `first` and `second`. `[... | ...]` makes a list or a map from
-others. Several go side by side, until the shortest ends:
-
-    [x in 1..5 | x * x]
+    ages.for({ name, age | ... })         # map takes two parameters as well
+    ages.keys     ages.values     $ages
     [name in names, age in numbers | name: age]
-    [i in 1.., x in list | (i, x)]
 
-`@red` is an atom, a name that only stands for itself. Comparing atoms takes one step,
-however long they are. `@red.text` is `"red"`, and `"red".atom` is `@red`.
+The key is a value too: `[x: 1]` uses what is in `x`. A range as a key needs parentheses,
+`[(1..3): "low"]`, because its colon would be a step.
+
+`(a, b)` is a pair, with `first` and `second`.
+
+## Atoms
+
+`@red` is an atom, a name that only stands for itself, for states and kinds. Comparing
+atoms takes one step, however long they are. An atom is never equal to a text:
+`@red.text` is `"red"`, and `"red".atom` is `@red`. `@"two words"` works too.
+
+## Printing
 
 `print(a, b)` prints values and a new line. `printf`, `eprint` and `format` take a
-pattern. `printf` adds no new line. In a pattern each letter sends a message to its
-value and inserts the answer, so a class decides what it looks like:
+pattern. `printf` adds no new line, `eprint` writes to the error output, `format` answers
+the text. In a pattern each letter sends a message to its value and inserts the answer, so
+a class decides what it looks like:
 
 | | sends | `42` or `"hi"` |
 |---|---|---|
@@ -393,4 +463,4 @@ Every method of the image is available. Extra arguments get labels:
 
 ## Not there yet
 
-Networking, raw bytes, timeouts for `<-`, a registry of libraries.
+Networking, `[]` for your own classes, timeouts for `<-`, a registry of libraries.

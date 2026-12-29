@@ -53,17 +53,42 @@
 x = 21
 double(x)</pre>
 
-    <h2>Choices</h2>
-    <p><code>?</code> means “if that went well” and <code>!</code> means “if it did not”.</p>
-    <pre>age = 20
-age &gt;= 18 ? "come in" ! "too young"</pre>
+    <h2>Printing</h2>
+    <p><code>print</code> shows any values. <code>printf</code> takes a pattern, where each letter asks
+    the value for something: its text, its number, two decimals.</p>
+    <pre>printf("%s is %d, that is %.2f in %x\n", "Ann", 30, 30, 30)</pre>
 
-    <h2>Lists and loops</h2>
-    <p>Loops are ordinary methods that take a block. Lists count from 1.</p>
-    <pre>list = [3, 1, 2]
-list.add(5)
-list.for({ n | print(n * n) })
-list.sorted</pre>
+    <h2>Choices</h2>
+    <p>There is no <code>if</code>. <code>?</code> means “if that went well” and <code>!</code> means “if it did not”.</p>
+    <pre>age = 20
+age &gt;= 18 ? "come in" ! age &gt; 12 ? "ask your parents" ! "too young"</pre>
+
+    <h2>Loops and ranges</h2>
+    <p>Loops are ordinary methods that take a block. A range has both ends in it, a step goes after
+    a colon, and without an end it never stops.</p>
+    <pre>(1..10:3).for({ n | print(n) })
+n = 3
+{ n &gt; 0 }.while({ print(n); n -= 1 })
+(100..).take(3)</pre>
+
+    <h2>Lists and texts</h2>
+    <p>Both count from 1, and <code>$</code> is their size. A range takes out a part.</p>
+    <pre>list = [30, 10, 20]
+list.add(50)
+print($list, list.sorted, list[2..], [x in list | x * 2])
+"FunkTalk"[..:-1]</pre>
+
+    <h2>Maps</h2>
+    <p>A map finds a value by its key. It can also be made from lists, side by side.</p>
+    <pre>ages = ["Ann": 30, "Bo": 25]
+ages += ("Cy", 41)
+ages.for({ name, age | print(name, age) })
+[a in [1, 2, 3], b in [6, 7, 8] | a: b]</pre>
+
+    <h2>Atoms</h2>
+    <p><code>@red</code> is a name that only stands for itself, good for states and kinds.</p>
+    <pre>light = @red
+light == @red ? "stop" ! "go"</pre>
 
     <h2>Errors</h2>
     <p>The same two signs handle errors. A name after <code>!</code> picks one kind of error,
@@ -72,14 +97,47 @@ list.sorted</pre>
 half("ten") ! NumberError { e | "sorry: " + e.text }</pre>
 
     <h2>Classes</h2>
-    <p>Setting <code>self.x</code> in <code>init</code> creates a field. A method lists
-    <code>self</code> only if it uses it.</p>
-    <pre>class Pair {
+    <p>Setting <code>self.x</code> creates a field. A method lists <code>self</code> only if it uses
+    it. Operators are methods too.</p>
+    <pre>class Point {
   init: { self, x, y | self.x = x; self.y = y }
-  +: { self, other | Pair.init(self.x + other.x, self.y + other.y) }
-  text: { self | "(" + self.x + ", " + self.y + ")" }
+  +: { self, other | Point.init(self.x + other.x, self.y + other.y) }
+  text: { self | format("(%d, %d)", self.x, self.y) }
 }
-print(Pair.init(1, 2) + Pair.init(3, 4))</pre>
+p = Point.init(1, 2) + Point.init(3, 4)
+print(p, p.x, p.fields)</pre>
+
+    <h2>Getters and setters</h2>
+    <p><code>a.balance</code> and <code>a.balance = 5</code> are messages. A setter of your own gets the
+    old and the new value, and what it answers is stored.</p>
+    <pre>class Account {
+  init: { self | self.balance = 0 }
+  balance=: { self, old, new | new &lt; 0 ? old ! new }
+}
+a = Account.init()
+a.balance = 100
+a.balance -= 500
+a.balance</pre>
+
+    <h2>Values of a class</h2>
+    <p>Without <code>self</code> a method belongs to the class. <code>Self</code> is that class. A value
+    only changes if you write its setter.</p>
+    <pre>class Ticket {
+  price: { 5 }
+  sold: { 0 }
+  sold=: { old, new | new }
+  init: { Self.sold += 1 }
+}
+3.times({ Ticket.init() })
+Ticket.sold * Ticket.price</pre>
+
+    <h2>Open classes</h2>
+    <p>Usually a misspelled field is an error. The objects of an <code>Open</code> class can get new
+    ones at any time.</p>
+    <pre>class Thing is Open { }
+t = Thing.init()
+t.color = @red
+t.fields</pre>
 
     <h2>Processes</h2>
     <p><code>&amp;</code> runs a block in the background, <code>-&gt;</code> sends to it and
@@ -115,7 +173,8 @@ help("some text")</pre>
     background processes. Someone else can import it and go on where you stopped.</p>
     <p>Programs can do the same: <code>save("my.image")</code> freezes everything that is going
     on into a file, and <code>load("my.image").run()</code> or <code>.open()</code> starts it.</p>
-    <p>The whole language is described in <code>docs/language.md</code>.</p>
+    <p>There is more in the <a href="https://github.com/nix-enthusiast/funktalk/blob/main/docs/tutorial.md">tour</a>
+    and in <a href="https://github.com/nix-enthusiast/funktalk/blob/main/docs/language.md">the language</a>.</p>
   </article>
 </main>
 </body>
