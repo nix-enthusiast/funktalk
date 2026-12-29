@@ -186,7 +186,24 @@ A range without an end works with `for`, `has` and `take`. Every class that has 
 
 Lists also have `size contains any all join reversed sorted remove`. Texts have
 `upper lower split lines number size contains reversed`. `help([])` and
-`help("")` show everything. `Dictionary.new()` makes a dictionary.
+`help("")` show everything. `$list` is short for `list.size`, for anything with a size.
+
+Maps have a key for each value, in the order in which they came:
+
+    ages = ["Ann": 30, "Bo": 25]          # [:] is an empty one
+    ages["Ann"]     ages.has("Bo")        # has asks for a key
+    ages["Cy"] = 41                       # changes it
+    more = ages + ("Di", 7)               # a new one, with a pair or another map
+
+`(a, b)` is a pair, with `first` and `second`. `[... | ...]` makes a list or a map from
+others. Several go side by side, until the shortest ends:
+
+    [x in 1..5 | x * x]
+    [name in names, age in numbers | name: age]
+    [i in 1.., x in list | (i, x)]
+
+`@red` is an atom, a name that only stands for itself. Comparing atoms takes one step,
+however long they are. `@red.text` is `"red"`, and `"red".atom` is `@red`.
 
 `print(a, b)` prints values and a new line. `printf`, `eprint` and `format` take a
 pattern. `printf` adds no new line. In a pattern each letter sends a message to its

@@ -13,6 +13,7 @@ t vm "$root/vm/update.sh" --check
 t language "$root/bin/funk" "$root/tests/lang.funk"
 t objects "$root/bin/funk" "$root/tests/objects.funk"
 t ranges "$root/bin/funk" "$root/tests/ranges.funk"
+t maps "$root/bin/funk" "$root/tests/maps.funk"
 t libraries "$root/bin/funk" "$root/tests/tests.st"
 t limits python3 "$root/tests/limits.py"
 t errors "$root/tests/errors.sh"

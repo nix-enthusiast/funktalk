@@ -557,6 +557,64 @@ OrderedCollection extend [
     ]
     hash [ ^ self size ]
 ]
+"(a, b)"
+Object subclass: Pair [
+    | first second |
+    Pair class >> first: a second: b [ ^ self new first: a second: b ]
+    first: a second: b [ first := a. second := b ]
+    first [ ^ first ]
+    second [ ^ second ]
+    at: index [
+        index = 1 ifTrue: [^ first].
+        index = 2 ifTrue: [^ second].
+        ^ self noItem: index
+    ]
+    size [ ^ 2 ]
+    = other [ ^ other class == Pair and: [first = other first and: [second = other second]] ]
+    hash [ ^ first hash bitXor: second hash ]
+    text [ ^ '(' , first repr , ', ' , second repr , ')' ]
+]
+Builtins extend [
+    "[a in list, b in other | ...]. Side by side, up to the end of the shortest."
+    Builtins class >> from: sources do: aBlock into: answer [
+        | lists count |
+        sources size = 1 ifTrue: [^ (sources at: 1) do: [:each | answer value: (aBlock value: each)]].
+        count := nil.
+        sources do: [:each |
+            (each class == Range and: [each end isNil]) ifFalse: [
+                count := count isNil ifTrue: [each size] ifFalse: [count min: each size]]].
+        count isNil ifTrue: [^ Bug signal: 'one of these needs an end: ' , sources asList text].
+        lists := sources collect: [:each | each class == Range ifTrue: [each take: count] ifFalse: [each asList]].
+        1 to: count do: [:i |
+            answer value: (aBlock valueWithArguments: (lists collect: [:each | each at: i]))]
+    ]
+    Builtins class >> listFrom: sources do: aBlock [
+        | list |
+        list := OrderedCollection new.
+        self from: sources do: aBlock into: [:each | list add: each].
+        ^ list
+    ]
+    Builtins class >> mapFrom: sources do: aBlock [
+        | map |
+        map := OrderedDictionary new.
+        self from: sources do: aBlock into: [:each | map at: each first put: each second].
+        ^ map
+    ]
+]
+Dictionary extend [
+    has: key [ ^ self includesKey: key ]
+    "With another dictionary or a pair. Both stay as they are."
+    + other [
+        | new |
+        new := OrderedDictionary new.
+        self associationsDo: [:each | new at: each key put: each value].
+        other class == Pair ifTrue: [new at: other first put: other second. ^ new].
+        (other isKindOf: Dictionary) ifFalse: [
+            ^ Bug new receiver: self; signal: 'a map takes + with a map or a pair, not with ' , other repr].
+        other associationsDo: [:each | new at: each key put: each value].
+        ^ new
+    ]
+]
 Dictionary extend [
     "With two parameters the block gets the key too."
     for: aBlock [
@@ -580,6 +638,7 @@ Dictionary extend [
     at: key [ ^ self at: key ifAbsent: [KeyError new receiver: self; signal: 'no key ' , key repr] ]
     text [
         | out first |
+        self isEmpty ifTrue: [^ '[:]'].
         out := WriteStream on: (String new: 40).
         out nextPutAll: '['.
         first := true.
@@ -680,7 +739,37 @@ String extend [
         ^ list
     ]
 ]
-Symbol extend [ text [ ^ self asString ] ]
+"In FunkTalk these are atoms, written @red. The same name is always the same object."
+Symbol extend [
+    text [ ^ self asString ]
+    repr [ ^ '@' , (self isPlain ifTrue: [self asString] ifFalse: [self asString repr]) ]
+    atom [ ^ self ]
+    + other [ ^ self asString + other ]
+    isPlain [
+        (self size > 0 and: [(self at: 1) isLetter or: [(self at: 1) = $_]]) ifFalse: [^ false].
+        self do: [:each | (each isLetter or: [each isDigit or: [each = $_]]) ifFalse: [^ false]].
+        ^ true
+    ]
+]
+String extend [
+    "An atom is not a text, whichever comes first."
+    = other [
+        | size |
+        self == other ifTrue: [^ true].
+        (other isKindOf: String) ifFalse: [^ false].
+        (self class == Symbol) == (other class == Symbol) ifFalse: [^ false].
+        size := self size.
+        size = other size ifFalse: [^ false].
+        1 to: size do: [:i | (self at: i) == (other at: i) ifFalse: [^ false]].
+        ^ true
+    ]
+    "The atom with this name, the one that is there already if there is one."
+    atom [
+        Symbol allInstances do: [:each | (each size = self size and: [each asString = self]) ifTrue: [^ each]].
+        ^ self asSymbol
+    ]
+]
+Behavior extend [ allInstances [ <primitive: 177> ^ Bug signal: 'not enough memory to look through it' ] ]
 Character extend [
     text [ ^ String with: self ]
     repr [ ^ '"' , self text , '"' ]
@@ -745,6 +834,12 @@ Object subclass: StoredValue [
 "Goes through its keys in the order in which they came."
 Dictionary subclass: OrderedDictionary [
     | order |
+    OrderedDictionary class >> of: items [
+        | new |
+        new := self new.
+        1 to: items size by: 2 do: [:i | new at: (items at: i) put: (items at: i + 1)].
+        ^ new
+    ]
     keys [ ^ order isNil ifTrue: [OrderedCollection new] ifFalse: [order copy] ]
     keysDo: aBlock [ self keys do: aBlock ]
     do: aBlock [ self keys do: [:each | aBlock value: (self at: each)] ]

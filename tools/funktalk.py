@@ -8,7 +8,7 @@ Blocks are { params | statements } and evaluate to their last expression.
 `return` leaves the enclosing method or function. See docs/language.md.
 """
 import copy, difflib, pathlib, re
-from stkc import CompileError, Node, has_real_block
+from stkc import CompileError, Node, Sym, has_real_block
 import modules
 
 TOKEN = re.compile(r'''
@@ -17,7 +17,7 @@ TOKEN = re.compile(r'''
   | (?P<int>0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*)
   | (?P<string>"(?:[^"\\\n]|\\.)*")
   | (?P<ident>[A-Za-z_]\w*)
-  | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|<-|->|<=|>=|==|!=|//|\.\.|[-+*/%^<>=?!&|.,:;(){}\[\]])
+  | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|<-|->|<=|>=|==|!=|//|\.\.|[-+*/%^<>=?!&|.,:;(){}\[\]$]) | (?P<atom>@(?:[A-Za-z_]\w*|"(?:[^"\\\n]|\\.)*"))
 ''', re.X)
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", '"': '"', "\\": "\\", "e": "\x1b"}
 WORDS = {"and", "or", "xor", "not", "is", "return", "class", "true", "false", "nil", "self", "super"}
@@ -43,6 +43,7 @@ OPTIONAL = {"help", "load", "save"}      # a program may use these names for its
 # a program may have a Time or a Point itself. Such a class gets another global name.
 PRELUDE = pathlib.Path(__file__).parent.parent / "lib/funk/prelude.st"
 LANGUAGE = {"Main", "Error", "Exception", "System"} | {a or b for a, b in re.findall(r"^(?:(\w+) extend|\w+ subclass: (\w+)) \[", PRELUDE.read_text(), re.M)}
+LANGUAGE -= {"Pair", "StoredValue", "Outcome", "Mailbox"}      # nobody needs these by name
 MINE = modules.PREFIX + "* "
 
 class Tok:
@@ -346,7 +347,7 @@ class Parser:
     def range(self, start):
         """a..b, a.., ..b and .., each with :step or without"""
         line, end, step = self.expect("..").line, None, None
-        if not self.ended() and not self.at(")", "]", "}", ",", ";", ":", "?", "!", "->", "&", "==", "!=", "is", "and", "or"):
+        if not self.ended() and not self.at(")", "]", "}", "|", ",", ";", ":", "?", "!", "->", "&", "==", "!=", "is", "and", "or"):
             end = self.expr(RANGE)
         if self.at(":") and not self.ended():
             self.take()
@@ -410,6 +411,46 @@ class Parser:
             else:
                 return e
 
+    def collection(self, line):
+        """[1, 2], [1: 2], [:], [x in list | x * 2] and [a in list, b in other | a: b]"""
+        self.parens += 1
+        if self.t.kind == "ident" and self.t.text not in WORDS and self.peek().text == "in":
+            names, sources = [], []
+            while True:
+                names.append(self.name("a name for the items"))
+                if not self.accept("in"):
+                    self.fail(f"where do the values of {names[-1]} come from? {names[-1]} in ...")
+                sources.append(self.expr())
+                if not self.accept(","):
+                    break
+            if len(set(names)) < len(names):
+                self.fail("the same name appears twice", line)
+            self.expect("|")
+            key, value = None, self.expr()
+            if self.accept(":"):
+                key, value = value, self.expr()
+            self.parens -= 1
+            self.expect("]")
+            return Node("together", line, names=names, sources=sources, key=key, value=value)
+        items, keys = [], []
+        if self.accept(":"):
+            self.parens -= 1
+            self.expect("]")
+            return Node("map", line, keys=[], items=[])
+        while not self.at("]"):
+            items.append(self.expr())
+            if self.at(":") or keys:
+                if len(keys) < len(items) - 1 or not self.at(":"):
+                    self.fail("either every item has a key or none")
+                self.take()
+                keys.append(items.pop())
+                items.append(self.expr())
+            if not self.accept(","):
+                break
+        self.parens -= 1
+        self.expect("]")
+        return Node("map", line, keys=keys, items=items) if keys else Node("list", line, items=items)
+
     def primary(self):
         t = self.t
         if self.at("{"):
@@ -419,10 +460,14 @@ class Parser:
             return Node("lit", t.line, value=int(t.text.replace("_", ""), 0 if t.text[:2] in ("0x", "0b") else 10))
         if t.kind == "float":
             return Node("lit", t.line, value=float(t.text.replace("_", "")))
-        if t.kind == "string":
+        if t.kind in ("string", "atom"):
             def escape(m):
                 return ESCAPES.get(m[1]) or (m[1] == "0" and "\0") or self.fail(f"unknown escape \\{m[1]}", t.line)
-            return Node("lit", t.line, value=re.sub(r"\\(.)", escape, t.text[1:-1]))
+            text = t.text[1:] if t.kind == "atom" else t.text
+            text = re.sub(r"\\(.)", escape, text[1:-1]) if text[0] == '"' else text
+            return Node("lit", t.line, value=Sym(text) if t.kind == "atom" else text)
+        if t.text == "$":                       # $list.items is the size of the items
+            return Node("unary", t.line, sel="size", value=self.postfix(self.primary()))
         if t.kind == "ident":
             if t.text in ("true", "false", "nil"):
                 return Node("lit", t.line, value={"true": True, "false": False, "nil": None}[t.text])
@@ -436,10 +481,17 @@ class Parser:
             self.parens -= 1
             if e.kind in ("return", "spawn", "send_to"):
                 self.fail("only a value can go in parentheses", t.line)
+            if self.at(","):
+                self.take()
+                self.parens += 1
+                e = Node("pair", t.line, first=e, second=self.expr())
+                self.parens -= 1
+                if self.at(","):
+                    self.fail("a pair has two values. For more use a list: [a, b, c]")
             self.expect(")")
             return e
         if t.text == "[":
-            return Node("list", t.line, items=self.args("]")[0])
+            return self.collection(t.line)
         self.fail(f"expected a value, found '{t.text}'", t.line)
 
 # ------------------------------------------------------------------- lowering
@@ -1004,6 +1056,19 @@ class Lowering:
         if len(items) > 120:
             self.fail(n, "a list literal can have at most 120 items")
         return send(n.line, Node("brace", n.line, items=items), "asList")
+    def x_pair(self, n, scope):
+        return send(n.line, name(n.line, "Pair"), "first:second:", self.expr(n.first, scope), self.expr(n.second, scope))
+    def x_map(self, n, scope):
+        if len(n.items) > 60:
+            self.fail(n, "a map literal can have at most 60 items")
+        items = [self.expr(x, scope) for kv in zip(n.keys, n.items) for x in kv]
+        return send(n.line, name(n.line, "OrderedDictionary"), "of:", Node("brace", n.line, items=items))
+    def x_together(self, n, scope):
+        l = n.line
+        value = n.value if n.key is None else Node("pair", l, first=n.key, second=n.value)
+        block = self.block(Node("block", l, params=n.names, stmts=[value]), scope)
+        return send(l, name(l, "Builtins"), "listFrom:do:" if n.key is None else "mapFrom:do:",
+                    Node("brace", l, items=[self.expr(s, scope) for s in n.sources]), block)
     def x_return(self, n, scope):
         return Node("return", n.line, value=self.expr(n.value, scope) if n.value else lit(n.line, None))
     def x_receive(self, n, scope):
