@@ -224,6 +224,16 @@ Lists also have `size contains any all join reversed sorted remove first last`, 
 
 ## Texts
 
+`"..."` knows escapes: `\n \t \r \" \\ \0`, and `\e` for the escape character. `'...'` is raw:
+everything in it stays as it is, so it is good for paths and patterns, but it cannot
+contain a `'`. Both give the same kind of text, and both may have several lines:
+
+    "Dear Ann,\n\tthank you"        'C:\new\table'
+    letter = "Dear Ann,
+    thank you."
+
+A `\` at the end of a line in `"..."` joins it with the next one.
+
 Texts count letters, whatever their size: `$"çay"` is 3, `"çay"[1]` is `"ç"`. They never
 change, `+` makes a new one. They have `upper lower split lines number size contains
 reversed letters isLetter isDigit isSpace`. `"ç".bytes` has the bytes in UTF-8 and

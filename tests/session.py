@@ -70,6 +70,8 @@ for text, want in [
     ("class Time { hi: { 1 } }", ""),
     ("Time.hi()", "=> 1"),
     ("(1..).map({ x | x })", "Bug: 1.. never ends. Loop with for, or use take(n)"),
+    ("'a\\nb'", "=> \"a\\nb\""),
+    ('"a\nb".lines', '=> ["a", "b"]'),
     ("2..4", "=> 2..4"),
     ("mood = @happy", ""),
     ('[mood == @happy, "happy".atom is mood]', "=> [true, true]"),

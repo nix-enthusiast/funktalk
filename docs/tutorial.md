@@ -126,7 +126,8 @@ Funk
 
 ## 6. Lists and texts
 
-Both count from 1. Lists can change, texts never do. `$` is the size of anything.
+Both count from 1. Lists can change, texts never do. `$` is the size of anything. Texts in
+`""` know escapes such as `\n`, those in `''` are raw. Both may have several lines.
 
 ```funk
 list = [3, 1, 2]
@@ -139,6 +140,7 @@ print([x in list | x + 1])
 name = "Ayşe"
 print($name, name[3], name.upper, name.reversed, "a,b".split(","))
 print("n = " + 5)
+print('a raw \n text, "quotes" and all')
 ```
 ```text
 [4, 1, 2, 5] 4 [1, 2, 4, 5] true
@@ -146,6 +148,7 @@ print("n = " + 5)
 [5, 2, 3, 6]
 4 ş AYŞE eşyA ["a", "b"]
 n = 5
+a raw \n text, "quotes" and all
 ```
 
 ## 7. Maps

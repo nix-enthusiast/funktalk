@@ -58,11 +58,11 @@ class Prompt:
         return code
 
     def read(self):
-        """One input. It goes on over several lines while a bracket is open."""
+        """One input. It goes on over several lines while a bracket or a text is open."""
         text = input(f"funktalk:{self.count}> ")
-        while unfinished(text):
+        while open := unfinished(text):
             more = input("." * (len(str(self.count)) + 9) + "> ")
-            if not more.strip():
+            if not more.strip() and open != "text":        # Ctrl+C gets out of that
                 break
             text += "\n" + more
         return text
@@ -88,8 +88,8 @@ class Prompt:
 def unfinished(text):
     try:
         toks = funktalk.Parser(text, "line").toks
-    except CompileError:
-        return False
+    except CompileError as e:
+        return "text" if "has no closing" in str(e) else False
     ops = [t.text for t in toks if t.kind == "op"]
     return sum(ops.count(o) for o in "([{") > sum(ops.count(o) for o in ")]}")
 

@@ -40,6 +40,18 @@ Main: {
   s.check("never changes", [{ w[1] = "X" } ! Bug { e | e.text }, word()], ["a text cannot be changed, but + makes a new one", "abc"])
   s.check("width", format("[%4s|%-4s]", "ç", "ğı"), "[   ç|ğı  ]")
   s.check("own size and first", [$Own, Own.init().size, Own.init().first, $Child.init()], [7, 7, 8, 8])
+  s.check("raw", ['a\nb', $'\\', 'say "hi"', '', "it's", 'a' == "a"], ["a\\nb", 2, "say \"hi\"", "", "it's", true])
+  poem = "one
+  # two
+\"three\"\tfour"
+  s.check("several lines", poem.lines, ["one", "  # two", "\"three\"\tfour"])
+  s.check("several raw lines", 'a
+\n
+
+b'.lines, ["a", "\\n", "", "b"])
+  s.check("a line that goes on", "one \
+two", "one two")
+  s.check("raw atoms", @'two words' == @"two words", true)
   print(s.good, "passed,", s.bad, "failed")
   s.bad > 0 ? { System.exit(1) }
 }

@@ -15,11 +15,11 @@ TOKEN = re.compile(r'''
     (?P<nl>\n) | (?P<skip>[ \t\r]+|\#[^\n]*)
   | (?P<float>\d[\d_]*\.\d+(?:e[-+]?\d+)?|\d[\d_]*e[-+]?\d+)
   | (?P<int>0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*)
-  | (?P<string>"(?:[^"\\\n]|\\.)*")
+  | (?P<string>"(?:[^"\\]|\\[\s\S])*"|'[^']*')
   | (?P<ident>[A-Za-z_]\w*)
-  | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|<-|->|<=|>=|==|!=|//|\.\.|[-+*/%^<>=?!&|.,:;(){}\[\]$]) | (?P<atom>@(?:[A-Za-z_]\w*|"(?:[^"\\\n]|\\.)*"))
+  | (?P<op>(?:<<|>>|//|[-+*/%^])=|<<|>>|<-|->|<=|>=|==|!=|//|\.\.|[-+*/%^<>=?!&|.,:;(){}\[\]$]) | (?P<atom>@(?:[A-Za-z_]\w*|"(?:[^"\\]|\\[\s\S])*"|'[^']*'))
 ''', re.X)
-ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", '"': '"', "\\": "\\", "e": "\x1b"}
+ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", '"': '"', "\\": "\\", "e": "\x1b", "\n": ""}
 WORDS = {"and", "or", "xor", "not", "is", "return", "class", "true", "false", "nil", "self", "super"}
 
 # operator -> (precedence, selector)
@@ -112,7 +112,7 @@ class Parser:
         while pos < len(text):
             m = TOKEN.match(text, pos)
             if not m:
-                what = "unfinished string" if text[pos] == '"' else f"unexpected character {text[pos]!r}"
+                what = f"the text that starts here has no closing {text[pos]}" if text[pos] in "\"'" else f"unexpected character {text[pos]!r}"
                 raise CompileError(f"{path}:{line}: {what}")
             pos = m.end()
             if m.lastgroup == "nl":
@@ -120,6 +120,9 @@ class Parser:
             elif m.lastgroup != "skip":
                 self.toks.append(Tok(m.lastgroup, m.group(), line, nl))
                 nl = False
+                for _ in range(m.group().count("\n")):          # a text may have several lines
+                    line += 1
+                    self.comments.pop(line, None)
         self.toks.append(Tok("eof", "the end of the file", line, True))
 
     @property
@@ -468,9 +471,12 @@ class Parser:
             return Node("lit", t.line, value=float(t.text.replace("_", "")))
         if t.kind in ("string", "atom"):
             def escape(m):
-                return ESCAPES.get(m[1]) or (m[1] == "0" and "\0") or self.fail(f"unknown escape \\{m[1]}", t.line)
+                return ESCAPES[m[1]] if m[1] in ESCAPES else self.fail(f"unknown escape \\{m[1]}", t.line)
             text = t.text[1:] if t.kind == "atom" else t.text
-            text = re.sub(r"\\(.)", escape, text[1:-1]) if text[0] == '"' else text
+            if text[0] == "'":                  # just as it stands there
+                text = text[1:-1]
+            elif text[0] == '"':
+                text = re.sub(r"\\([\s\S])", escape, text[1:-1])
             return Node("lit", t.line, value=Sym(text) if t.kind == "atom" else text)
         if t.text == "$":                       # $list.items is the size of the items
             return Node("unary", t.line, sel="size", value=self.postfix(self.primary()))
