@@ -2,6 +2,8 @@
 
 lexer = include("lexer.funk")
 
+DEPTH_LIMIT: { 500 }
+
 NOT_POWER: { 60 }
 NEGATE_POWER: { 120 }
 CMP_POWER: { 70 }
@@ -96,6 +98,8 @@ class Parser {
   ## Reads an operand, and then every operator that is stronger than `level`, with its right
   ## side. It stops in front of the first one that is not.
   expression: { self, level |
+    self.depth += 1
+    self.depth > DEPTH_LIMIT() ? { self.fail(format("Depth limit (%d) is reached. Try to decompose your expression into couple of parts", DEPTH_LIMIT())) }
     left = self.operand()
     power = self.power_here()
 
@@ -108,6 +112,7 @@ class Parser {
         power = self.power_here()
     })
 
+    self.depth -= 1
     left
   }
 
