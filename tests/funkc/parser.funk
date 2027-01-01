@@ -21,6 +21,8 @@ CASES: { [
         "0 <= a + 1 < b * 2 and c": "(and (0 <= (+ a 1) < (* b 2)) c)"]),
   ("in front of a value", ["-a * b": "(* (- a) b)", "-2 ^ 2": "(- (^ 2 2))", "3 - -x": "(- 3 (- x))",
         "not a == b": "(not (== a b))", "not a and b": "(and (not a) b)"]),
+  ("xor and shifts", ["a or b xor c and d": "(or a (xor b (and c d)))",
+        "1 << 2 + 3": "(<< 1 (+ 2 3))", "1 << 2 < 9": "(< (<< 1 2) 9)"]),
 ] }
 
 Main: {

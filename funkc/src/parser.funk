@@ -2,18 +2,20 @@
 
 lexer = include("lexer.funk")
 
-NOT_POWER: { 40 }
-NEGATE_POWER: { 80 }
-CMP_POWER: { 50 }
+NOT_POWER: { 60 }
+NEGATE_POWER: { 120 }
+CMP_POWER: { 70 }
 
 ## How strongly an operator holds on to what is next to it. Not in here: not an operator.
 POWER: { [
-  @or: 20,
-  @and: 30,
+  @or: 30,
+  @xor: 40,
+  @and: 50,
   @"==": CMP_POWER(), @"!=": CMP_POWER(), @"<": CMP_POWER(), @">": CMP_POWER(), @"<=": CMP_POWER(), @">=": CMP_POWER(),
-  @"+": 60, @"-": 60,
-  @"*": 70, @"/": 70, @"//": 70, @"%": 70,
-  @"^": 90
+  @"<<": 90, @">>": 90,
+  @"+": 100, @"-": 100,
+  @"*": 110, @"/": 110, @"//": 110, @"%": 110,
+  @"^": 130
 ] }
 
 ## The leaves of the tree: a number or a name
