@@ -1,26 +1,59 @@
 {% extends "base.html" %}
+
+{% block title %}{{ config.title }}{% endblock %}
+
+{# No header bar here: the main page is the orb and nothing else. #}
+{% block header %}{% endblock header %}
+
 {% block main %}
-  <section class="hero">
-    <div>
-      <h1>{{ config.title }}</h1>
-      <p>{{ section.extra.lead }}</p>
-      <a class="btn btn-primary" href="{{ get_url(path='try/') }}">Try it here</a>
-      <a class="btn btn-secondary" href="{{ get_url(path='@/portals/tour/_index.md') }}">Take the tour</a>
-    </div>
-    <figure>
-      <img src="{{ get_url(path='assets/disco.webp') }}" width="1400" height="1120" alt="A mirror ball lies in a pond between water lilies, and the sky is in its mirrors.">
-      <figcaption>Photo by <a href="https://unsplash.com/photos/tm3opN8Azi4">Peyman Shojaei</a></figcaption>
-    </figure>
-  </section>
-  <article>{{ section.content | safe }}</article>
-  <div class="portal-cards">
-    {% set portals = get_section(path="portals/_index.md") %}
-    {% for path in portals.subsections %}
-      {% set p = get_section(path=path) %}
-      <a class="card" href="{{ p.permalink }}">
-        <span class="card-title">{{ p.title }}</span>
-        <span class="card-sub">{{ p.description }}</span>
-      </a>
+{# The main page is the one page with no rails and no article column: a
+   central orb with the title and tagline set on its own arcs, the claims
+   down the left, the destinations down the right. Everything it says lives
+   in _index.md front matter, so it translates by adding _index.<lang>.md. #}
+<div class="hero">
+  <h1 class="hero-h1">{{ section.extra.arc_title }}</h1>
+
+  <ul class="hero-claims">
+    {% for c in section.extra.claims %}
+      {# tabindex makes :focus-within reach the card without a pointer #}
+      <li class="claim" tabindex="0">
+        <span class="claim-name">{{ c.name }}</span>
+        <span class="claim-card">{{ c.body }}</span>
+      </li>
     {% endfor %}
+  </ul>
+
+  <div class="hero-orb">
+    {# Two concentric arcs. Top: swept clockwise, so glyphs stand outside the
+       ring. Bottom: swept the other way, so they hang inside it — which is
+       why its radius is the larger of the two and the image still clears
+       both. The <h1> above carries the same words for assistive tech. #}
+    <svg class="hero-arcs" viewBox="0 0 800 800" aria-hidden="true" focusable="false">
+      <defs>
+        <path id="hero-arc-top" fill="none" d="M 64 400 A 336 336 0 0 1 736 400"></path>
+        <path id="hero-arc-bottom" fill="none" d="M 34 400 A 366 366 0 0 0 766 400"></path>
+      </defs>
+      <text class="arc-title">
+        <textPath href="#hero-arc-top" startOffset="50%" text-anchor="middle">{{ section.extra.arc_title }}</textPath>
+      </text>
+      <text class="arc-tagline">
+        <textPath href="#hero-arc-bottom" startOffset="50%" text-anchor="middle">{{ section.extra.arc_tagline }}</textPath>
+      </text>
+    </svg>
+    <img class="hero-image" src="{{ get_url(path=section.extra.hero_image) }}"
+         alt="{{ section.extra.hero_alt }}" width="1000" height="1000" decoding="async">
   </div>
+
+  <ul class="hero-links">
+    {% for l in section.extra.links %}
+      <li><a href="{% if l.url %}{{ l.url }}{% else %}{{ get_url(path='@/' ~ l.path) }}{% endif %}">{{ l.name }}</a></li>
+    {% endfor %}
+  </ul>
+</div>
+
+<article class="hero-more">{{ section.content | safe }}</article>
+<div class="page-foot hero-foot">
+  <span>FunkTalk is <a href="{{ config.extra.repository }}">free software</a>, under the BSD license.</span>
+  <span>Photo by <a href="{{ section.extra.hero_source }}">{{ section.extra.hero_author }}</a></span>
+</div>
 {% endblock %}

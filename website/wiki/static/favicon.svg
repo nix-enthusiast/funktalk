@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="favicon-title">
+  <title id="favicon-title">FunkTalk</title>
+
+  <g fill="#8d1638">
+    <rect x="2" y="2" width="60" height="60" rx="13"></rect>
+  </g>
+
+  <g fill="#ffffff">
+    <rect x="8.5" y="18" width="6.5" height="28" rx="2" fill-opacity="0.42"></rect>
+    <rect x="49" y="18" width="6.5" height="28" rx="2" fill-opacity="0.42"></rect>
+    <rect x="20.5" y="12" width="23" height="40" rx="3"></rect>
+  </g>
+
+  <g fill="#8d1638" fill-opacity="0.34">
+    <rect x="24" y="18" width="16" height="4" rx="2"></rect>
+    <rect x="24" y="26" width="16" height="4" rx="2"></rect>
+    <rect x="24" y="34" width="16" height="4" rx="2"></rect>
+    <rect x="24" y="42" width="10" height="4" rx="2"></rect>
+  </g>
+</svg>

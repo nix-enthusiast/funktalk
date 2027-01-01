@@ -77,8 +77,30 @@
       const t = this.themeTokens(dark);
       t['--a'] = dark ? 'color-mix(in oklab, ' + accent + ' 50%, white)' : accent;
       Object.keys(t).forEach((k) => document.documentElement.style.setProperty(k, t[k]));
+      // --aink is the ink for anything painted ON the accent (.btn-primary).
+      // Derived, never authored: --a is read back resolved (dark mode mixes it
+      // through color-mix, so only the rasterised value is real) and the
+      // higher-contrast of black/white wins.
+      document.documentElement.style.setProperty('--aink', this.inkOn(this.toHex(getComputedStyle(document.documentElement).getPropertyValue('--a').trim())));
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    },
+
+    // WCAG relative luminance, then the better of the two allowed inks.
+    // Contrast against black is (L + 0.05) / 0.05; against white it is
+    // 1.05 / (L + 0.05) — so the comparison is a single expression.
+    inkOn(hex) {
+      const h = String(hex || '').replace('#', '');
+      const s = h.length === 3 ? h[0] + h[0] + h[1] + h[1] + h[2] + h[2] : h;
+      if (!/^[0-9a-f]{6}$/i.test(s)) return '#fff';
+      const lin = (v) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      };
+      const L = 0.2126 * lin(parseInt(s.slice(0, 2), 16)) +
+                0.7152 * lin(parseInt(s.slice(2, 4), 16)) +
+                0.0722 * lin(parseInt(s.slice(4, 6), 16));
+      return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? '#000' : '#fff';
     },
 
     // Resolve any CSS colour to #rrggbb for consumers that only parse hex
@@ -149,7 +171,10 @@
     // as <script type="application/json" id="page-meta"> (front matter:
     // title, extra.summary, extra.preview_card_image); missing entries mean
     // no hover card, which is the right default for stubs.
-    pageMeta(href) {
+    // metaEntry is the raw row; pageMeta adds the hover card's own rule that
+    // a card needs a summary. The search suggestions want the image whether or
+    // not a summary exists, so they ask for the row.
+    metaEntry(href) {
       if (!this.metaMap) {
         const el = document.getElementById('page-meta');
         try { this.metaMap = el ? JSON.parse(el.textContent) : {}; } catch (err) { this.metaMap = {}; }
@@ -168,8 +193,13 @@
       try { path = new URL(href, location.href).pathname; } catch (err) {}
       if (path.charAt(0) !== '/') path = '/' + path;
       const m = this.metaByPath[path.replace(/\/+$/, '') || '/'];
-      if (!m || !m.summary) return null;
-      return { id: href, href: href, title: m.title || href, trail: m.trail || '', summary: m.summary, image: m.image || '' };
+      if (!m) return null;
+      return { id: href, href: href, title: m.title || href, trail: m.trail || '', summary: m.summary || '', image: m.image || '' };
+    },
+
+    pageMeta(href) {
+      const m = this.metaEntry(href);
+      return m && m.summary ? m : null;
     },
 
     // Graphviz SVGs and uPlot canvases bake --a into their output, so they can

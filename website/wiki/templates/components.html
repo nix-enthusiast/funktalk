@@ -9,6 +9,7 @@
   {% if tag %}<span class="block-tag">{{ tag }}</span>{% endif %}
   {% if "copy" in acts %}<button type="button" data-act="copy" data-target="{{ id }}">Copy</button>{% endif %}
   {% if "run" in acts %}<button type="button" data-act="run" data-target="{{ id }}"><span class="material-symbols-outlined">play_arrow</span>Run</button>{% endif %}
+  {% if "png" in acts %}<button type="button" data-act="png" data-target="{{ id }}"><span class="material-symbols-outlined">download</span>PNG</button>{% endif %}
 </div>
 {% endcomponent block_head %}
 
@@ -24,8 +25,12 @@
 {# The markdown filter runs Zola's own renderer, so the body comes back
    syntax-highlighted exactly like a plain fence — an authored block emitted a
    raw <pre> before, which is why Run blocks were the only unhighlighted ones.
-   js/code-block.js then stamps data-code onto the <pre> this produces. #}
-{% set fence = "```" ~ lang ~ "\n" ~ body ~ "\n```" %}
+   js/code-block.js then stamps data-code onto the <pre> this produces.
+   `trim` matters: a component body starts and ends with the newline after the
+   opening tag and before the closing one, and inside a fence those are two
+   real blank lines in the listing. #}
+{% set inner = body | trim %}
+{% set fence = "```" ~ lang ~ "\n" ~ inner ~ "\n```" %}
 <div class="block" data-code-host="{{ id }}" data-lang="{{ lang }}">
   {{ <block_head label={label} tag={lang} id={id} actions={acts} /> }}
   {{ fence | markdown | safe }}
@@ -34,7 +39,7 @@
 
 {% component graphviz(id, engine="dot", label="Diagram", caption="") %}
 <figure class="block">
-  {{ <block_head label={label} tag={engine} id={id} actions="copy" /> }}
+  {{ <block_head label={label} tag={engine} id={id} actions="copy png" /> }}
   <div class="block-body center">
     <pre data-dot="{{ id }}" data-engine="{{ engine }}" hidden>{{ body }}</pre>
     <div data-dot-target="{{ id }}"></div>
@@ -45,7 +50,7 @@
 
 {% component chart(id, label="Chart", caption="") %}
 <figure class="block">
-  {{ <block_head label={label} tag="json" id={id} actions="copy" /> }}
+  {{ <block_head label={label} tag="json" id={id} actions="copy png" /> }}
   <div class="block-body">
     <pre data-chart="{{ id }}" data-lang="json" hidden>{{ body }}</pre>
     <div data-chart-target="{{ id }}"></div>
@@ -68,11 +73,13 @@
 </figure>
 {% endcomponent figure_image %}
 
-{% component figure_video(src, poster="", label="Video", caption="") %}
+{# srcs lists alternates in order of preference; js/video.js stamps each one
+   with its MIME type and swaps in a download card if none can be decoded #}
+{% component figure_video(src="", srcs=[], poster="", label="Video", caption="") %}
 <figure class="block">
   {{ <block_head label={label} /> }}
   <div class="block-body flush">
-    <video controls preload="metadata"{% if poster %} poster="{{ poster }}"{% endif %}><source src="{{ src }}"></video>
+    <video controls preload="metadata"{% if poster %} poster="{{ poster }}"{% endif %}>{% if src %}<source src="{{ src }}">{% endif %}{% for s in srcs %}<source src="{{ s }}">{% endfor %}</video>
   </div>
   {% if caption %}<figcaption>{{ caption | markdown(inline=true) | safe }}</figcaption>{% endif %}
 </figure>
@@ -120,6 +127,24 @@
   {{ body | markdown | safe }}
 </div>
 {% endcomponent infobox %}
+
+{# Embeds. `src` is the URL a reader would click; js/embed.js turns it into
+   the provider's embed URL (YouTube, Vimeo, Dailymotion, Spotify, Apple Music,
+   TikTok, SoundCloud) and an unknown provider degrades to a link-out card.
+   `copy` is the link the Copy button hands over — usually the same URL, but
+   an author may prefer to share the canonical page rather than a timestamped
+   one. No copy=, no button. `height` overrides the provider's own. #}
+{% component embed(src, label="Embed", caption="", copy="", height="") %}
+<figure class="block" data-embed="{{ src }}"{% if height %} data-height="{{ height }}"{% endif %}{% if copy %} data-copy="{{ copy }}"{% endif %}>
+  <div class="block-head">
+    <span class="block-label">{{ label }}</span>
+    <span class="block-tag" data-embed-tag></span>
+    {% if copy %}<button type="button" data-act="embed-copy">Copy link</button>{% endif %}
+  </div>
+  <div class="block-body flush" data-embed-target></div>
+  {% if caption %}<figcaption>{{ caption | markdown(inline=true) | safe }}</figcaption>{% endif %}
+</figure>
+{% endcomponent embed %}
 
 {% component error_block(code, icon, lead) %}
 <div class="block">

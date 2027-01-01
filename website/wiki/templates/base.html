@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ config.title }}{% endblock %}</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="{{ get_url(path='favicon.svg') }}" type="image/svg+xml">
 
   {# compiled by Zola from sass/site.scss #}
   <link rel="stylesheet" href="{{ get_url(path='site.css', cachebust=true) }}">
@@ -44,7 +44,17 @@
      first search. Their URLs live in window.FunkTalk.libs. #}
   {% block head %}{% endblock %}
 </head>
-<body>
+{#- extra.disableShortcuts marks a page that has no site chrome (the main
+   page), so the shortcuts that would open chrome are switched off. Read by
+   js/search.js; usable by any module. -#}
+{%- set_global noshort = false -%}
+{%- if page is defined and page.extra.disableShortcuts -%}{%- set_global noshort = true -%}{%- endif -%}
+{%- if section is defined and section.extra.disableShortcuts -%}{%- set_global noshort = true -%}{%- endif -%}
+<body{% if noshort %} data-no-shortcuts{% endif %}>
+{# The main page overrides this to nothing: it is the one page with no site
+   chrome (see templates/index.html). Every module that touches the header
+   guards on its elements being absent. #}
+{% block header %}
 <header class="site-header">
   <div class="brand" data-pop="menu">
     <button type="button" class="icon-btn" data-menu-toggle aria-label="Main menu">
@@ -117,6 +127,7 @@
     </div>
   </div>
 </header>
+{% endblock header %}
 
 <div class="layout">
   {% block entries %}{% endblock %}
@@ -138,7 +149,7 @@
    `zola build` could not refresh, and a stale bundle ships old code
    silently — far worse than the request count. These are same-origin,
    deferred and cache-busted, so HTTP/2 multiplexes them cheaply. #}
-{% for f in ['theme', 'nav', 'toc', 'search', 'latex', 'graphviz', 'uplot', 'code-block', 'console', 'image', 'audio', 'video', 'tabs', 'expand', 'columns', 'infobox', 'table', 'float-mask', 'preview-card'] %}
+{% for f in ['theme', 'nav', 'toc', 'search', 'latex', 'graphviz', 'uplot', 'code-block', 'console', 'image', 'audio', 'video', 'tabs', 'expand', 'columns', 'infobox', 'table', 'float-mask', 'preview-card', 'embed'] %}
   <script defer src="{{ get_url(path='js/' ~ f ~ '.js', cachebust=true) }}"></script>
 {% endfor %}
 <script defer src="{{ get_url(path='js/site.js', cachebust=true) }}"></script>

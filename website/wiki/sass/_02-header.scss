@@ -49,11 +49,16 @@
   --field: 520px;
 }
 .search > * { flex-shrink: 0; }
-.search span.material-symbols-outlined { display: none; }
-.search input,
-.search kbd,
-.search button,
-.search span {
+/* direct child only: the field's own search glyph. The suggestion panel is
+   inside this form too, and its placeholder icons are not header chrome. */
+.search > span.material-symbols-outlined { display: none; }
+/* direct children only: these are the field-row controls. The suggestion
+   panel lives inside this form too, and forcing 34px onto its spans made the
+   result titles/trails clip their descenders and inflated the footer row. */
+.search > input,
+.search > kbd,
+.search > button,
+.search > span {
   height: 34px;
 }
 .search input {

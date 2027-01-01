@@ -1,29 +1,150 @@
-{# Entry sidebar: the current portal's tree. Replaces the prototype's PORTALS
-   array — the tree IS the content directory. #}
-{% component entry_tree(section, current, depth=0) %}
-  {# pages may carry extra.group; a heading is emitted when it changes #}
-  {%- set_global lastgroup = "" -%}
-  {% for p in section.pages %}
-    {%- set grp = p.extra.group | default(value="") -%}
-    {%- if grp and grp != lastgroup %}<div class="entry-group">{{ grp }}</div>{% set_global lastgroup = grp %}{% endif -%}
-    <a href="{{ p.permalink }}" class="entry{% if p.permalink == current %} is-current{% endif %}" style="--depth:{{ depth }}">{{ p.title }}</a>
-  {% endfor %}
-  {% for path in section.subsections %}
-    {% set sub = get_section(path=path, lang=section.lang) %}
-    <div class="entry-parent">
-      <a href="{{ sub.permalink }}" class="entry{% if sub.permalink == current %} is-current{% endif %}" style="--depth:{{ depth }}">
-        {{ sub.title }}<span class="material-symbols-outlined">chevron_right</span>
-      </a>
-      <div class="entry-children">
-        {{ <entry_tree section={sub} current={current} depth={depth + 1} /> }}
-      </div>
-    </div>
-  {% endfor %}
-{% endcomponent entry_tree %}
+{# Entry sidebar and portal entry index: the current portal's tree. The tree
+   IS the content directory.
+
+   ORDERING. `section.pages` and `section.subsections` are two separate lists,
+   so a naive template prints every leaf before every parent and the sitemap's
+   reading order is lost. Both walks below merge them by weight, and they do it
+   by walking the WEIGHT SCALE rather than the lists: for each weight w in
+   0…199, emit any page with that weight, then any subsection with it. That
+   needs no accumulator and no inequality — two earlier attempts (a mutually
+   recursive walk, then one component per level) both carried a cursor in
+   `set_global` and both silently emitted no subsections at all.
+
+   Consequences, and they are load-bearing:
+   - every `_index.md` and every entry needs an explicit integer `weight`
+     (0–199; an item outside that range is not rendered), and
+   - the tree is written out inline, three section levels deep, because a
+     component invoked from inside a conditional was the other suspect in the
+     disappearance. Nothing here calls a component from inside an `{% if %}`.
+
+   Weights are per-parent, so the same 10/20/30… scale repeats at each level. #}
 
 {% component entries_aside(section, current) %}
 <aside class="entries" data-entries>
   <div class="aside-head"><span>Entries</span><button type="button" data-entries-hide>hide</button></div>
-  <nav>{{ <entry_tree section={section} current={current} /> }}</nav>
+  <nav>
+    {%- set_global lastgroup = "" -%}
+    {%- for w in range(end=200) -%}
+      {#- portal-level entries: the only ones that carry extra.group -#}
+      {%- for p in section.pages -%}
+        {%- if p.weight | default(value=0) == w -%}
+          {%- set grp = p.extra.group | default(value="") -%}
+          {%- if grp and grp != lastgroup -%}
+            <div class="entry-group">{{ grp }}</div>
+            {%- set_global lastgroup = grp -%}
+          {%- endif -%}
+          <a href="{{ p.permalink }}" class="entry{% if p.permalink == current %} is-current{% endif %}" style="--depth:0">{{ p.title }}</a>
+        {%- endif -%}
+      {%- endfor -%}
+      {#- a subsection: a row plus its own tree in a hover flyout -#}
+      {%- for path in section.subsections -%}
+        {%- set s1 = get_section(path=path, lang=section.lang) -%}
+        {%- if s1.weight | default(value=0) == w -%}
+          <div class="entry-parent">
+            <a href="{{ s1.permalink }}" class="entry{% if s1.permalink == current %} is-current{% endif %}" style="--depth:0">
+              {{ s1.title }}<span class="material-symbols-outlined">chevron_right</span>
+            </a>
+            <div class="entry-children">
+              {%- for w1 in range(end=200) -%}
+                {%- for p1 in s1.pages -%}
+                  {%- if p1.weight | default(value=0) == w1 -%}
+                    <a href="{{ p1.permalink }}" class="entry{% if p1.permalink == current %} is-current{% endif %}" style="--depth:0">{{ p1.title }}</a>
+                  {%- endif -%}
+                {%- endfor -%}
+                {%- for path2 in s1.subsections -%}
+                  {%- set s2 = get_section(path=path2, lang=section.lang) -%}
+                  {%- if s2.weight | default(value=0) == w1 -%}
+                    <div class="entry-parent">
+                      <a href="{{ s2.permalink }}" class="entry{% if s2.permalink == current %} is-current{% endif %}" style="--depth:0">
+                        {{ s2.title }}<span class="material-symbols-outlined">chevron_right</span>
+                      </a>
+                      <div class="entry-children">
+                        {%- for w2 in range(end=200) -%}
+                          {%- for p2 in s2.pages -%}
+                            {%- if p2.weight | default(value=0) == w2 -%}
+                              <a href="{{ p2.permalink }}" class="entry{% if p2.permalink == current %} is-current{% endif %}" style="--depth:0">{{ p2.title }}</a>
+                            {%- endif -%}
+                          {%- endfor -%}
+                          {%- for path3 in s2.subsections -%}
+                            {%- set s3 = get_section(path=path3, lang=section.lang) -%}
+                            {%- if s3.weight | default(value=0) == w2 -%}
+                              <div class="entry-parent">
+                                <a href="{{ s3.permalink }}" class="entry{% if s3.permalink == current %} is-current{% endif %}" style="--depth:0">
+                                  {{ s3.title }}<span class="material-symbols-outlined">chevron_right</span>
+                                </a>
+                                <div class="entry-children">
+                                  {%- for p3 in s3.pages -%}
+                                    <a href="{{ p3.permalink }}" class="entry{% if p3.permalink == current %} is-current{% endif %}" style="--depth:0">{{ p3.title }}</a>
+                                  {%- endfor -%}
+                                </div>
+                              </div>
+                            {%- endif -%}
+                          {%- endfor -%}
+                        {%- endfor -%}
+                      </div>
+                    </div>
+                  {%- endif -%}
+                {%- endfor -%}
+              {%- endfor -%}
+            </div>
+          </div>
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endfor -%}
+  </nav>
 </aside>
 {% endcomponent entries_aside %}
+
+{# ── the portal page's own "Entries" list ──────────────────────────────────
+   Same merged order, but flat: every level is a link in one column, indented
+   by --depth. The rail keeps deep entries behind a hover flyout; this list is
+   the one place that shows a whole portal at once, so it goes all the way
+   down. It used to stop at two levels, which is what hid Apron's pages,
+   Targets and Allocation. #}
+
+{% component entry_index(section) %}
+<div class="entry-index">
+  {%- for w in range(end=200) -%}
+    {%- for p in section.pages -%}
+      {%- if p.weight | default(value=0) == w -%}
+        <a href="{{ p.permalink }}" style="--depth:0">{{ p.title }}</a>
+      {%- endif -%}
+    {%- endfor -%}
+    {%- for path in section.subsections -%}
+      {%- set s1 = get_section(path=path, lang=section.lang) -%}
+      {%- if s1.weight | default(value=0) == w -%}
+        <a href="{{ s1.permalink }}" style="--depth:0">{{ s1.title }}</a>
+        {%- for w1 in range(end=200) -%}
+          {%- for p1 in s1.pages -%}
+            {%- if p1.weight | default(value=0) == w1 -%}
+              <a href="{{ p1.permalink }}" class="is-sub" style="--depth:1">{{ p1.title }}</a>
+            {%- endif -%}
+          {%- endfor -%}
+          {%- for path2 in s1.subsections -%}
+            {%- set s2 = get_section(path=path2, lang=section.lang) -%}
+            {%- if s2.weight | default(value=0) == w1 -%}
+              <a href="{{ s2.permalink }}" class="is-sub" style="--depth:1">{{ s2.title }}</a>
+              {%- for w2 in range(end=200) -%}
+                {%- for p2 in s2.pages -%}
+                  {%- if p2.weight | default(value=0) == w2 -%}
+                    <a href="{{ p2.permalink }}" class="is-sub" style="--depth:2">{{ p2.title }}</a>
+                  {%- endif -%}
+                {%- endfor -%}
+                {%- for path3 in s2.subsections -%}
+                  {%- set s3 = get_section(path=path3, lang=section.lang) -%}
+                  {%- if s3.weight | default(value=0) == w2 -%}
+                    <a href="{{ s3.permalink }}" class="is-sub" style="--depth:2">{{ s3.title }}</a>
+                    {%- for p3 in s3.pages -%}
+                      <a href="{{ p3.permalink }}" class="is-sub" style="--depth:3">{{ p3.title }}</a>
+                    {%- endfor -%}
+                  {%- endif -%}
+                {%- endfor -%}
+              {%- endfor -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endfor -%}
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endfor -%}
+</div>
+{% endcomponent entry_index %}

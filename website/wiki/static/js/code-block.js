@@ -175,8 +175,15 @@
         const pre = document.createElement('pre');
         pre.style.cssText = "margin:0;padding:12px 16px;background:var(--p1);border:1px solid var(--bd);border-radius:0 0 4px 4px;overflow-x:auto;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px;line-height:1.6;color:var(--tx);";
         // one <span> per line so stderr can carry its own colour while Copy
-        // still yields the plain combined text
-        const rows = typeof out === 'string' ? [{ kind: 'out', text: out }] : out;
+        // still yields the plain combined text. Capped: a run that prints tens
+        // of thousands of lines would otherwise put that many nodes on the
+        // page, and only the tail of such a run is ever read.
+        const LIMIT = 4000;
+        let rows = typeof out === 'string' ? [{ kind: 'out', text: out }] : out;
+        const cut = rows.length - LIMIT;
+        if (cut > 0) {
+          rows = [{ kind: 'muted', text: '\u2026 ' + cut + ' earlier lines dropped' }].concat(rows.slice(cut));
+        }
         rows.forEach((row, i) => {
           const line = document.createElement('span');
           line.textContent = (i ? '\n' : '') + row.text;
@@ -204,11 +211,78 @@
         } else if (act === 'run') {
           e.preventDefault();
           this.runCode(id);
+        } else if (act === 'png') {
+          e.preventDefault();
+          this.exportPng(id, btn);
         } else if (act === 'close-output') {
           e.preventDefault();
           const box = document.getElementById('output-' + id);
           if (box) box.remove();
         }
+      },
+      // A figure downloads as the picture it shows, not as its source. Charts
+      // are already a canvas; Graphviz is SVG, so it goes through an offscreen
+      // canvas first. 2x either way — a 1x wiki figure looks soft when opened.
+      exportPng(id, btn) {
+        const root = this.rootRef.current;
+        if (!root) return;
+        const done = (ok) => {
+          if (!btn) return;
+          const was = btn.textContent;
+          btn.textContent = ok ? 'Saved' : 'Failed';
+          clearTimeout(btn.__pngT);
+          btn.__pngT = setTimeout(() => { btn.textContent = was; }, 1400);
+        };
+        const save = (blob) => {
+          if (!blob) return done(false);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = id + '.png';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1e3);
+          done(true);
+        };
+        const scale = 2;
+        const chart = root.querySelector('[data-chart-target="' + id + '"] canvas');
+        if (chart) {
+          // uPlot already renders at devicePixelRatio, so re-scaling here would
+          // double-count it: copy onto a canvas with the theme background under
+          // it, since the plot canvas itself is transparent.
+          const out = document.createElement('canvas');
+          out.width = chart.width;
+          out.height = chart.height;
+          const c = out.getContext('2d');
+          c.fillStyle = getComputedStyle(root).getPropertyValue('--bg').trim() || '#fff';
+          c.fillRect(0, 0, out.width, out.height);
+          c.drawImage(chart, 0, 0);
+          out.toBlob(save, 'image/png');
+          return;
+        }
+        const svg = root.querySelector('[data-dot-target="' + id + '"] svg');
+        if (!svg) return done(false);
+        const box = svg.getBoundingClientRect();
+        const w = Math.max(1, Math.round(box.width)), h = Math.max(1, Math.round(box.height));
+        const clone = svg.cloneNode(true);
+        clone.setAttribute('width', w);
+        clone.setAttribute('height', h);
+        const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          const out = document.createElement('canvas');
+          out.width = w * scale;
+          out.height = h * scale;
+          const c = out.getContext('2d');
+          c.fillStyle = getComputedStyle(root).getPropertyValue('--bg').trim() || '#fff';
+          c.fillRect(0, 0, out.width, out.height);
+          c.setTransform(scale, 0, 0, scale, 0, 0);
+          c.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          out.toBlob(save, 'image/png');
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); done(false); };
+        img.src = url;
       },
       blockText(id, btn) {
         if (btn && btn.getAttribute('data-act') === 'copy' && btn.closest('[data-output-for]')) {

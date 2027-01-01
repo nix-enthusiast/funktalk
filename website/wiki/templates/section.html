@@ -25,6 +25,19 @@
 
 {% block main %}
   <h1>{{ section.title }}</h1>
+  {#- same breadcrumb as an entry page (partials note in page.html); a portal's
+      own chain is short, but the portals index still names itself -#}
+  {% if section.relative_path != "_index.md" %}
+    <nav class="crumbs" aria-label="Breadcrumb">
+      {%- for a in section.ancestors -%}
+        {%- if a != "_index.md" -%}
+          {%- set anc = get_section(path=a, lang=lang, metadata_only=true) -%}
+          <a href="{{ anc.permalink }}">{{ anc.title }}</a>
+        {%- endif -%}
+      {%- endfor -%}
+      <span aria-current="page">{{ section.title }}</span>
+    </nav>
+  {% endif %}
   <article>{{ section.content | safe }}</article>
   {%- set idx = "portals/_index.md" -%}
   {% if section.relative_path is ending_with(pat=idx) %}
@@ -40,13 +53,8 @@
     </div>
   {% else %}
     <h2>Entries</h2>
-    <div class="entry-index">
-      {% for p in section.pages %}<a href="{{ p.permalink }}">{{ p.title }}</a>{% endfor %}
-      {% for path in section.subsections %}
-        {% set sub = get_section(path=path, lang=section.lang) %}
-        <a href="{{ sub.permalink }}">{{ sub.title }}</a>
-        {% for p in sub.pages %}<a class="is-sub" href="{{ p.permalink }}">{{ p.title }}</a>{% endfor %}
-      {% endfor %}
-    </div>
+    {# the whole portal, every level, in the sitemap's order — see
+       partials/entries.html #}
+    {{ <entry_index section={section} /> }}
   {% endif %}
 {% endblock %}

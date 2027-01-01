@@ -17,8 +17,10 @@
             e.stopPropagation();
             const open = panel.hidden;
             this.closePops(name, panel);
-            panel.hidden = !open;
-            panel.classList.toggle('is-open', open);
+            // the trigger used to set hidden directly, so closing from the
+            // hamburger skipped the fade that clicking away gets
+            if (open) { panel.hidden = false; panel.classList.add('is-open'); }
+            else this.fadeOut(panel);
           });
         });
         document.addEventListener('click', (e) => {
@@ -222,6 +224,12 @@
               ? host.getBoundingClientRect().right
               : (rail ? rail.getBoundingClientRect().right : r.right);
             const gap = host ? -4 : 8;
+            // Hovering along the rail quickly used to stack boxes: each parent
+            // owned only its own timer, so the next one opened while the last
+            // was still in its grace period. Anything not on this box's own
+            // ancestor chain goes at once — no fade, so it reads as the box
+            // moving rather than two boxes overlapping.
+            this.closeOtherFlyouts(kids);
             kids.classList.remove('is-closing');
             kids.classList.add('is-float');
             kids.style.left = Math.round(anchorRight + gap) + 'px';
@@ -237,13 +245,20 @@
                 if (!kids.classList.contains('is-closing')) return;
                 kids.classList.remove('is-float', 'is-closing');
                 kids.style.left = kids.style.top = '';
-              }, 150);
+              }, 100);
             }, 120);
           };
           p.addEventListener('mouseenter', show);
           p.addEventListener('mouseleave', hide);
           kids.addEventListener('mouseenter', () => clearTimeout(t));
           kids.addEventListener('mouseleave', hide);
+        });
+      },
+      closeOtherFlyouts(keep) {
+        document.querySelectorAll('.entry-children.is-float').forEach((k) => {
+          if (k === keep || k.contains(keep)) return;
+          k.classList.remove('is-float', 'is-closing');
+          k.style.left = k.style.top = '';
         });
       },
       // Under 820px the sidebars are hidden, so the header hamburger opens a

@@ -20,6 +20,8 @@ emitting each one as its own file. `site.scss` is only a list of imports.
 | `_10-syntax` | Giallo highlighting — classes Zola generates, not ours |
 | `_11-collapse` | collapse / restore / filter, docked menu, later fixes |
 | `_12-perf` | `content-visibility` and paint containment |
+| `_13-motion` | `prefers-reduced-motion` |
+| `_14-home` | the main page only: orb, arcs, claim cards, destinations |
 
 ## House rules
 
@@ -45,6 +47,12 @@ the docked menu box was `.menu-docked` *and* `body.menu-docked` existed,
 `harness.css` at the project root is a **generated** concatenation of these
 partials, for `harness.html` only — a plain test rig with no Zola to compile
 Sass. Regenerate it after editing a partial; the real site never loads it.
+
+**Strip the `//` lines when you concatenate.** `//` is a Sass comment, not a
+CSS one: pasted verbatim, the browser reads the comment as a selector list
+and error-recovers by swallowing the rule that follows it. That is how the
+base `.hero { display: grid }` rule went missing on 6 Sep, leaving the main
+page's three columns stacked. `replace(/^[ \t]*\/\/.*$/gm, '')` per partial.
 
 ## Layering
 

@@ -101,7 +101,7 @@ body.entries-hidden.menu-docked .entries > nav { display: none; }
   border: 1px solid var(--bd);
   border-radius: 4px;
   box-shadow: 0 12px 28px var(--sh);
-  animation: fadein 0.1s ease-out;
+  animation: fadein 0.07s ease-out;
 }
 /* js/nav.js lifts the flyout out of the scrolling rail */
 .entry-children.is-float {
@@ -111,9 +111,11 @@ body.entries-hidden.menu-docked .entries > nav { display: none; }
   /* js/nav.js sets left/top exactly; the base rule's margin would shift it */
   margin-left: 0;
   margin-top: 0;
-  animation: fadein 0.13s ease-out;
+  /* a nav flyout follows the pointer's intent, so it is quick both ways —
+     the removal timeout in js/nav.js matches the fade-out */
+  animation: fadein 0.07s ease-out;
 }
-.entry-children.is-float.is-closing { animation: fadeout 0.15s ease-in forwards; }
+.entry-children.is-float.is-closing { animation: fadeout 0.09s ease-in forwards; }
 .entry-parent:hover > .entry-children,
 .entry-children:hover { display: block; }
 .entry-children .entry { margin-left: 0; padding-left: 8px; border-left: 0; }

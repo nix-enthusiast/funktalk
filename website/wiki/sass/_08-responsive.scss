@@ -19,7 +19,7 @@
   .entries { display: none; }
   .search { order: 2; flex: 0 0 auto; margin-left: auto; }
   .search input, .search kbd, .search button { display: none; }
-  .search span.material-symbols-outlined {
+  .search > span.material-symbols-outlined {
     display: flex;
     align-items: center;
     justify-content: center;

@@ -37,6 +37,27 @@ article ul, article ol { margin: 0 0 18px; padding-left: 22px; }
 article li { margin-bottom: 6px; }
 article li:last-child { margin-bottom: 0; }
 
+/* Breadcrumb: one quiet row above the tags, the chevron drawn by CSS so the
+   crumbs stay plain links in the markup. Wraps rather than scrolls — four
+   levels of ChitChat titles are longer than a phone is wide. */
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--tx3);
+}
+.crumbs > * + *::before {
+  content: "\203A";
+  margin-right: 6px;
+  color: var(--bd);
+}
+.crumbs a { color: var(--tx2); }
+.crumbs a:hover { color: var(--a); text-decoration: none; }
+.crumbs > span[aria-current] { color: var(--tx3); }
+
 .byline {
   display: flex;
   flex-wrap: wrap;

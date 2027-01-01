@@ -8,6 +8,18 @@
     const at = window.FunkTalk.modules.findIndex((x) => x.name === m.name);
     if (at < 0) window.FunkTalk.modules.push(m); else window.FunkTalk.modules[at] = m;
   };
+  // Which family a media URL belongs to. 'svg' is fitted rather than cropped,
+  // since a vector mark is usually the whole picture; 'anim' may carry frames,
+  // so it is painted as-is and never redrawn through a canvas. Shared with
+  // js/image.js — first module to load defines it.
+  window.FunkTalk.mediaKind = window.FunkTalk.mediaKind || function (src) {
+    const s = String(src || '');
+    if (/^data:image\/svg/i.test(s)) return 'svg';
+    const e = (s.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i) || ['', ''])[1].toLowerCase();
+    if (e === 'svg' || e === 'svgz') return 'svg';
+    if (e === 'gif' || e === 'webp' || e === 'avif' || e === 'apng') return 'anim';
+    return 'raster';
+  };
   window.FunkTalk.add({
     name: 'preview-card',
     methods: {
@@ -136,23 +148,33 @@
           return;
         }
         if (!want) { el.style.backgroundImage = 'none'; return; }
+        // A card image is any still or animated format the browser renders:
+        // PNG/JPEG, GIF, WebP, AVIF and SVG. Only the fit differs — a photo
+        // fills the strip, a vector is fitted inside it, because cropping a
+        // diagram or a mark to a 320x128 band usually destroys it.
+        const kind = window.FunkTalk.mediaKind(want);
+        const paint = () => {
+          el.setAttribute('data-kind', kind);
+          el.style.backgroundImage = 'url("' + want + '")';
+          el.style.backgroundSize = kind === 'svg' ? 'contain' : 'cover';
+          el.style.backgroundRepeat = 'no-repeat';
+          el.style.backgroundPosition = 'center';
+          el.style.height = '128px';
+          el.style.display = '';
+        };
         if (el.getAttribute('data-src') === want) {
           // already loaded once; closing blanked the paint, so restore it
-          if (el.style.backgroundImage === 'none' || !el.style.backgroundImage) {
-            el.style.backgroundImage = 'url("' + want + '")';
-            el.style.height = '128px';
-            el.style.display = '';
-          }
+          if (el.style.backgroundImage === 'none' || !el.style.backgroundImage) paint();
           return;
         }
         el.setAttribute('data-src', want);
         // preload, so the card is only measured once the image's height is real
         // and a missing file collapses the strip instead of leaving a blank band
         const img = new Image();
+        img.decoding = 'async';
         img.onload = () => {
           if (!this.state.card || this.state.card.image !== want) return;
-          el.style.backgroundImage = 'url("' + want + '")';
-          el.style.height = '128px';
+          paint();
           requestAnimationFrame(() => this.placeCard());
         };
         img.onerror = () => {

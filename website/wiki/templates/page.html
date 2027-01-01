@@ -21,6 +21,18 @@
 
 {% block main %}
   <h1>{{ page.title }}</h1>
+  {#- Breadcrumb: the ancestor chain minus the site root, then the page itself
+      as plain text. Sits above the tags row, so a reader knows where the entry
+      lives before reading what it is about. -#}
+  <nav class="crumbs" aria-label="Breadcrumb">
+    {%- for a in page.ancestors -%}
+      {%- if a != "_index.md" -%}
+        {%- set anc = get_section(path=a, lang=lang, metadata_only=true) -%}
+        <a href="{{ anc.permalink }}">{{ anc.title }}</a>
+      {%- endif -%}
+    {%- endfor -%}
+    <span aria-current="page">{{ page.title }}</span>
+  </nav>
   {% if page.taxonomies.topics %}
     <div class="byline">
       {% for t in page.taxonomies.topics %}<a href="{{ get_taxonomy_url(kind='topics', term=t, lang=lang) }}">{{ t }}</a>{% endfor %}

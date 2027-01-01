@@ -70,7 +70,19 @@
 
           const setPrompt = () => { ps.textContent = this.termPrompt(st.no); };
           const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; };
-          const emit = (prompt, text, kind) => {
+
+          // Output is BUFFERED, never appended line by line. The old emit()
+          // appended one node per line and then read view.scrollHeight, which
+          // forces a synchronous layout — against a document that grows with
+          // every line. `for i=1,3000 do print(i) end` therefore cost 3000
+          // full layout passes over an ever-longer screen and locked the tab;
+          // the interpreter itself finishes that loop in about a millisecond.
+          // Lines now queue and land as one fragment in one task, with a
+          // single scroll read for the whole batch.
+          const MAX_LINES = 4000; // retained on screen
+          let queue = [];
+          let flushT = 0;
+          const mkLine = (prompt, text, kind) => {
             const line = document.createElement('div');
             line.style.cssText = 'display:flex;gap:8px;white-space:pre-wrap;word-break:break-word;';
             const p = document.createElement('span');
@@ -80,8 +92,59 @@
             t.textContent = text;
             t.style.color = kind === 'err' ? 'var(--errtx)' : (kind === 'muted' ? 'var(--tx3)' : 'var(--tx)');
             line.append(p, t);
-            view.append(line);
+            return line;
+          };
+          const flush = () => {
+            flushT = 0;
+            if (!queue.length) return;
+            let rows = queue;
+            queue = [];
+            let dropped = 0;
+            // a runaway printer shows its tail only, so no single batch can
+            // grow the screen past the cap
+            const cut = rows.length - MAX_LINES;
+            if (cut > 0) {
+              dropped += cut;
+              rows = rows.slice(cut);
+            }
+            const frag = document.createDocumentFragment();
+            rows.forEach((row) => frag.append(mkLine(row[0], row[1], row[2])));
+            view.append(frag);
+            let over = view.childElementCount - MAX_LINES;
+            while (over-- > 0 && view.firstElementChild) {
+              // the hint and the notice itself are furniture, not output
+              const first = view.firstElementChild;
+              if (first !== hint && first !== st.dropNode) dropped += 1;
+              first.remove();
+            }
+            // The notice lives OUTSIDE the cap and is re-prepended after the
+            // trim, or the very trim that made it necessary deletes it. One
+            // node, always first, counting every line dropped this session.
+            if (dropped) {
+              st.dropped = (st.dropped || 0) + dropped;
+              if (!st.dropNode) st.dropNode = mkLine('', '', 'muted');
+              st.dropNode.lastElementChild.textContent =
+                '\u2026 ' + st.dropped + ' earlier lines dropped';
+              view.prepend(st.dropNode);
+            }
             view.scrollTop = view.scrollHeight;
+          };
+          // a timeout, not rAF: a console left running in a background tab
+          // still commits its output instead of stalling until it is looked at
+          const emit = (prompt, text, kind) => {
+            queue.push([prompt, text, kind]);
+            if (!flushT) flushT = setTimeout(flush, 0);
+          };
+          // Clear and Reset drop whatever has not landed yet, or it would
+          // arrive on the next tick and repopulate the screen they just wiped.
+          const wipe = () => {
+            queue = [];
+            clearTimeout(flushT);
+            flushT = 0;
+            st.dropped = 0;
+            st.dropNode = null;
+            view.textContent = '';
+            view.append(hint);
           };
           // one runner and one context per console, created on first use
           const session = () => {
@@ -129,8 +192,7 @@
           });
           view.addEventListener('click', () => input.focus());
           clear.addEventListener('click', () => {
-            view.textContent = '';
-            view.append(hint);
+            wipe();
             st.no = 1;
             st.histAt = st.hist.length;
             setPrompt();
@@ -145,8 +207,7 @@
                 }
               }).catch(() => {});
             }
-            view.textContent = '';
-            view.append(hint);
+            wipe();
             st.no = 1;
             setPrompt();
             emit('', 'Session reset.', 'muted');

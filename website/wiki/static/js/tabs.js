@@ -14,6 +14,7 @@
       mountTabs() {
         const r = this.rootRef.current;
         if (!r) return;
+        const self = this;
         r.querySelectorAll('[data-tabs]').forEach((host) => {
           if (host.getAttribute('data-mounted')) return;
           host.setAttribute('data-mounted', '1');
@@ -29,6 +30,11 @@
             b.textContent = p.getAttribute('data-tab') || 'Tab ' + (i + 1);
             b.style.cssText = 'border:0;background:transparent;padding:8px 14px;margin-bottom:-1px;font-family:inherit;font-size:14px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;';
             strip.appendChild(b);
+            // the panel supplies the padding; a markdown paragraph's own top
+            // and bottom margins on top of it read as a lopsided box
+            const first = p.firstElementChild, last = p.lastElementChild;
+            if (first) first.style.marginTop = '0';
+            if (last) last.style.marginBottom = '0';
             panel.appendChild(p);
             return b;
           });
@@ -40,6 +46,11 @@
               b.style.fontWeight = on ? '600' : '400';
               panels[i].style.display = on ? '' : 'none';
             });
+            // a panel that was display:none had no width to draw into, so
+            // anything canvas-backed inside it renders now that it has one.
+            // A task rather than a frame: layout for the panel that just
+            // stopped being display:none has landed by the time this runs.
+            setTimeout(() => { if (self.runModules) self.runModules(); }, 0);
           };
           tabs.forEach((b, i) => b.addEventListener('click', () => show(i)));
           host.textContent = '';

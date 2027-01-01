@@ -117,7 +117,7 @@ def pages():
             t = texts[n]
             if n != names[0]:       # stays one page
                 whole = t.start + "".join(f"\n### {a}\n\n{b}" for a, b, _ in t.parts)
-                out[f"portals/{portal}/{n}.md"] = page(t.title, whole, n, 1000)
+                out[f"portals/{portal}/{n}.md"] = page(t.title, whole, n, len(texts[names[0]].parts) + 1)
                 continue
             out[f"portals/{portal}/_index.md"] = page(title, t.start, n, at, ["toc = false"],
                 [f"description = {json.dumps(about)}", 'sort_by = "weight"'])
@@ -125,7 +125,7 @@ def pages():
             for i, (name, body, _) in enumerate(t.parts, 1):
                 if portal == "language":
                     group = GROUPS.get(name, group)
-                out[f"portals/{portal}/{name_of(name)}.md"] = page(name, body, n, i * 10, [f'group = "{group}"'] if group else [])
+                out[f"portals/{portal}/{name_of(name)}.md"] = page(name, body, n, i, [f'group = "{group}"'] if group else [])
     return out
 
 def build(folder, url=URL):

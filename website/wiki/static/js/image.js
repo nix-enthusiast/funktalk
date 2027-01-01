@@ -8,6 +8,15 @@
     const at = window.FunkTalk.modules.findIndex((x) => x.name === m.name);
     if (at < 0) window.FunkTalk.modules.push(m); else window.FunkTalk.modules[at] = m;
   };
+  // shared with js/preview-card.js — first module to load defines it
+  window.FunkTalk.mediaKind = window.FunkTalk.mediaKind || function (src) {
+    const s = String(src || '');
+    if (/^data:image\/svg/i.test(s)) return 'svg';
+    const e = (s.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i) || ['', ''])[1].toLowerCase();
+    if (e === 'svg' || e === 'svgz') return 'svg';
+    if (e === 'gif' || e === 'webp' || e === 'avif' || e === 'apng') return 'anim';
+    return 'raster';
+  };
   window.FunkTalk.add({
     name: 'image',
     methods: {
@@ -19,9 +28,9 @@
           if (el.getAttribute('data-locked')) return;
           el.setAttribute('data-locked', '1');
           el.style.cursor = 'zoom-in';
-          // raster, animated raster and vector all live in the same block shell
+          // still, animated and vector all live in the same block shell
           const src = el.getAttribute('src') || '';
-          const kind = /\.svg(\?|#|$)/i.test(src) ? 'svg' : (/\.gif(\?|#|$)/i.test(src) ? 'gif' : 'raster');
+          const kind = window.FunkTalk.mediaKind(src);
           el.setAttribute('data-kind', kind);
           el.style.maxWidth = '100%';
           el.style.height = 'auto';
@@ -30,7 +39,9 @@
             // the block's width rather than collapse to 0 or to 300x150
             el.style.width = el.getAttribute('width') ? '' : '100%';
           }
-          if (kind === 'gif') el.style.imageRendering = 'auto';
+          // GIF, animated WebP and AVIF keep their own frames and their own
+          // pixel grid: never smooth them into something they are not
+          if (kind === 'anim') el.style.imageRendering = 'auto';
           el.addEventListener('click', () => this.setState({ zoom: el.getAttribute('src') }));
         });
       },
