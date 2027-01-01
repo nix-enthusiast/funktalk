@@ -46,7 +46,7 @@ def main():
     (a.folder / ".nojekyll").touch()
     for name in ("LICENSE", "THIRD-PARTY.md"):
         shutil.copyfile(host.ROOT / name, a.folder / f"{pathlib.Path(name).stem}.txt")
-    with zipfile.ZipFile(a.folder / "compiler.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(a.folder / "compiler.zip", "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
         z.writestr("fresh.image", fresh)
         for f in sorted([*host.ROOT.glob("tools/*.py"), *host.ROOT.glob("lib/std/*.funk"), *host.ROOT.glob("lib/core/*.funk"), session.funktalk.PRELUDE]):
             z.write(f, f.relative_to(host.ROOT))
