@@ -19,7 +19,6 @@ jobs:
       - run: nix flake check --print-build-logs
   windows:
     # Without Nix: only Python, git and wasmtime. Not known to pass yet
-    continue-on-error: true
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
