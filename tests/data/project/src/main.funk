@@ -1,0 +1,91 @@
+# Tests include. Run by tests/compiler/programs.py, which points DISCO_HOME at tests/data.
+std = include("std")
+math = std.math
+gcd = math.gcd
+shapes = include("shapes/shapes.funk")
+Square = shapes.Square
+greet = include("greet")
+
+class Room is shapes.Square {
+  init: { self, super, side, name | super.init(side); self.name = name }
+  text: { self | self.name + ", " + self.area }
+}
+class Square2 is Square { }
+# The module has a class Dog as well. They are different.
+class Dog { speak: { "main woof" } }
+
+check: { what, got, want |
+  got == want ? { print("ok") } ! { print("FAILED", what, "got", got.repr, "want", want.repr) }
+}
+double: { x | x * 2 }
+
+Main: {
+  check("function", shapes.area(3), 9)
+  check("no parameters", shapes.unit, 1)
+  check("no parameters, called", shapes.unit(), 1)
+  check("same name as mine", shapes.double(4), "module 4")
+  check("mine", double(4), 8)
+  check("as a value", [1, 2].map(shapes.area), [1, 4])
+  check("function name", gcd(12, 18), 6)
+  check("function name as a value", [[4, 6]].map({ p | gcd(p[1], p[2]) }), [2])
+  check("passed on", { f | f(8, 12) }.value(gcd), 4)
+  check("nested", std.math.lcm(4, 6), 12)
+  check("class", shapes.Square.init(5).area, 25)
+  check("class name", Square.init(6).area, 36)
+  check("class printed", Square.init(6).class.name, "Square")
+  check("inherits", Room.init(3, "hall").text, "hall, 9")
+  check("inherits by name", Square2.init(2).area, 4)
+  check("two Dogs", [Dog.speak(), shapes.Dog.speak()], ["main woof", "module woof"])
+  check("error kind", shapes.Square.init(-1) !> shapes.TooSmall { e | e.side }, -1)
+  check("other kinds pass", { { error("x") } !> shapes.TooSmall { 1 } } !> { "outer" }, "outer")
+  check("a module's include", shapes.colors.favourite(), "teal")
+  check("each other", shapes.colors.viaShapes(3), 9)
+  check("library", greet.hello("Ada"), "Hello, Ada!")
+  check("library in library", greet.words.polite(), "please")
+  check("block step", { 4 } |> shapes.area |> double, 32)
+  check("handler", { error("no") } !> shapes.explain, "because no")
+  here = include("shapes/shapes.funk")
+  check("in a block", here.area(7), 49)
+  ask = { m | m.area(2) }
+  check("a module as a value", ask(shapes), 4)
+  check("a function from a value", { m | [3].map(m.area) }.value(shapes), [9])
+  check("a class from a value", { m | m.Square.init(3).area }.value(shapes), 9)
+  check("std as a value", { s | s.math.max(3, 9) }.value(std), 9)
+
+  co = std.continuations
+  check("rest, twice", co.mark({ 1 + co.capture({ k | k.run(10) + k.run(20) }) }), 32)
+  check("rest, never", co.mark({ 1 + co.capture({ k | 7 }) }), 7)
+  check("rest, of its own answer", co.mark({ 2 * (1 + co.capture({ k | k.run(k.run(5)) })) }), 26)
+  check("rest, nested", co.mark({ 1 + co.capture({ k | 10 * co.capture({ j | j.run(2) + k.run(3) }) }) }), 24)
+  check("choose", co.mark({ [co.choose([1, 2]) * co.choose([10, 20])] }), [10, 20, 20, 40])
+  check("choose nothing", co.mark({ [co.choose([])] }), [])
+  check("errors in the rest", co.mark({ x = co.choose([1, 0]); [{ 10 / x } !> "none"] }), [10, "none"])
+  check("errors leave", { co.mark({ x = co.choose([1, 0]); [10 / x] }) } !> ZeroDivide { "left" }, "left")
+  keep = co.mark({ co.capture({ k | k }) * 2 })
+  check("rest, kept", [keep.run(4), keep.run(5)], [8, 10])
+  { co.mark({ [co.choose(1.to(50)) % 7] }).reduce(0, { x, y | x + y }) } & job
+  check("in two processes", [co.mark({ [co.choose(1.to(50)) % 5] }).size, <- job], [50, 148])
+  check("no mark", { co.capture({ k | 1 }) } !> { e | e.text }, "capture needs a mark around it")
+  { co.capture({ k | 1 }) } & job
+  check("no mark in a process", (<- job) !> { e | e.text }, "capture needs a mark around it")
+  check("a !> between", co.mark({ { co.capture({ k | 1 }) } !> { e | e.text } }), "there is a !> or ensure between mark and capture")
+
+  check("clamp", [math.clamp(5, 1, 3), math.clamp(-5, 1, 3), math.clamp(2, 1, 3)], [3, 1, 2])
+  check("mean", math.mean([1, 2, 6]), 3)
+  check("pi", (math.pi * 100).floor, 314)
+  a = std.random.seeded(42); b = std.random.seeded(42)
+  list = 1.to(200).map({ i | a.int(1, 6) })
+  check("same seed", 1.to(200).map({ i | b.int(1, 6) }), list)
+  check("range", list.all({ x | x >= 1 and x <= 6 }), true)
+  check("all sides", 1.to(6).all({ s | list.contains(s) }), true)
+  check("shuffle", a.shuffle([3, 1, 2, 5, 4]).sorted, [1, 2, 3, 4, 5])
+  check("pick", [7, 8].contains(a.pick([7, 8])), true)
+  check("generator", std.random.generator().int(3, 3), 3)
+  std.files.writeLines("t.txt", ["a", 2])
+  check("lines", std.files.lines("t.txt"), ["a", "2"])
+  std.files.copy("t.txt", "t2.txt")
+  check("copy", read("t2.txt"), "a\n2\n")
+  check("exists", [std.files.exists("t.txt"), std.files.exists("nope")], [true, false])
+  check("measure", std.time.measure({ sleep(0.02) }) >= 20, true)
+  check("now", std.time.now().year >= 2026, true)
+}

@@ -1,0 +1,297 @@
+# Self-checking tests for the language: funk tests/core/lang.funk
+
+class Score {
+  init: { self | self.good = 0; self.bad = 0 }
+  check: { self, name, actual, expected |
+    actual == expected ? { self.good += 1 } ! {
+      self.bad += 1
+      printf("FAIL %s: got %q, wanted %q\n", name, actual, expected)
+    }
+  }
+}
+
+class Animal {
+  init: { self, name | self.name = name; self.legs = 4 }
+  speak: { self | "..." }
+  intro: { self | self.name + " says " + self.speak() }
+  rename: { self, name |
+    self.name = name       # the field, not the parameter
+    name
+  }
+  kinds: { ["dog", "bird"] }     # no self: called on the class
+}
+class Dog is Animal {
+  speak: { self | "woof" }
+}
+class Bird is Animal {
+  init: { self, super, name |
+    super.init(name)
+    self.legs = 2
+    self.wings = 2
+  }
+  intro: { self, super | super.intro() + " with " + self.wings + " wings" }
+  text: { self | "<" + self.name + ">" }
+}
+class Vec {
+  init: { self, x, y | self.x = x; self.y = y }
+  +: { self, o | Vec.init(self.x + o.x, self.y + o.y) }
+  ==: { self, o | self.x == o.x and self.y == o.y }
+  get: { self, i | i == 1 ? self.x ! self.y }
+}
+
+fact: { n | n < 2 ? 1 ! n * fact(n - 1) }
+first_over: { limit, list |
+  list.for({ x | x > limit ? { return x } })
+  nil
+}
+countdown: { n |
+  out = []
+  { n > 0 }.while({
+    out.add(n)
+    n = n - 1            # parameters can be changed
+  })
+  out
+}
+adder: { a | { b | { c | a + b + c } } }
+counter: {
+  n = 0
+  { n = n + 1 }
+}
+boom: { error("boom") }
+class TooHot is Error {
+  init: { self, degrees | self.degrees = degrees }
+  text: { self | "too hot: " + self.degrees }
+}
+class Burning is TooHot { }
+measure: { n | n > 60 ? { error(TooHot.init(n)) } ! n }
+cool: { f | f !> TooHot { e | e.degrees } }
+class Kid is Animal {
+  init: { super | super.init("kid") }        # super alone is enough
+  speak: { "waa" }                           # and self is optional
+}
+
+double: { x | x * 2 }
+number: { t | t == "x" ? { error("not a number") } ! t.number }
+side: { log, value | log.add("ran"); value }
+three: { a, b, c | a * 100 + b * 10 + c }
+
+test_values: { s |
+  # numbers and precedence
+  s.check("maths", 2 + 3 * 4, 14)
+  s.check("power", 2 ^ 3 ^ 2, 512)
+  s.check("minus power", -2 ^ 2, -4)
+  s.check("divide", [7 / 2, 7 // 2, 7 % 3, -7 // 2], [3.5, 3, 1, -4])
+  s.check("bases", 0xff + 0b101 + 1_000, 1260)
+  s.check("any base", [16r55, 2r0101_0101, 8r466464, 0o17, 36rFUNK, 36rfunk, -16rff, 16r1e5], [85, 85, 159028, 15, 739568, 739568, -255, 485])
+  s.check("to a base and back", [36rFUNK.base(36), (-255).base(16), 0.base(2), "-ff".number(16), (2 ^ 100).base(7).number(7) == 2 ^ 100], ["FUNK", "-FF", "0", -255, true])
+  s.check("not in this base", ["12", "", "-", "é", "1 "].map({ t | t.number(2) !> NumberError { "no" } }), ["no", "no", "no", "no", "no"])
+  s.check("no such base", { 5.base(1) } !> Bug { e | e.text }, "a base goes from 2 to 36, not 1")
+  s.check("compare", 1 + 1 == 2 and 3 > 2, true)
+  s.check("not", not 1 == 2, true)
+  s.check("float", 1.5e3, 1500.0)
+
+  # and, or, xor, not on Booleans and integers
+  log = []
+  a = false
+  s.check("lazy and", a and side(log, true), false)
+  a = true
+  s.check("lazy or", a or side(log, true), true)
+  s.check("skipped", log.size, 0)
+  s.check("both", a and side(log, false), false)
+  s.check("bits", [12 and 10, 12 or 10, 12 xor 10, not 12], [8, 14, 6, -13])
+  x = 12
+  y = 10
+  s.check("bits in variables", [x and y, x or y, x xor y], [8, 14, 6])
+  s.check("logical xor", [true xor false, true xor true], [true, false])
+  s.check("shifts", [1 << 10, 1000 >> 3, -8 >> 1, -1 >> 5, -7 >> 1, -3 << 2], [1024, 125, -4, -1, -4, -12])
+  s.check("big shifts", [1 << 40, (1 << 100) >> 98, -(1 << 40) >> 38, 5 >> 100, -5 >> 100], [1099511627776, 4, -4, 0, -1])
+  s.check("shift precedence", [1 << 2 + 1, (1 << 4 or 1), 1 << 2 == 4], [8, 17, true])
+  s.check("negative count", [16 << -2, 4 >> -2], [4, 16])
+  s.check("shift type", 1 << "a" !> Bug { e | e.text }, "<< and >> work on integers, not on \"a\"")
+  s.check("mixed", { x and true } !> Bug { e | e.text }, "and works on two Booleans or two integers, not on true")
+
+  # choices
+  s.check("ternary", 1 > 2 ? "a" ! "b", "b")
+  s.check("chain", 5 < 0 ? "neg" ! 5 == 0 ? "zero" ! "pos", "pos")
+  s.check("no else", 1 > 2 ? 1, nil)
+  1 < 2 ? { made = "inside" } ! { made = "other" }
+  s.check("shared scope", made, "inside")
+  long = 1 > 2
+    ? "a"
+    ! "b"
+  s.check("over lines", long, "b")
+  s.check("not a condition", { x ? 1 ! 2 } !> Bug { e | e.text }, "a condition must be true or false, not 12")
+}
+
+test_blocks: { s |
+  # functions and blocks
+  s.check("recursion", fact(20), 2432902008176640000)
+  s.check("return from inside", first_over(2, [1, 2, 3, 4]), 3)
+  s.check("falls through", first_over(9, [1]), nil)
+  s.check("while", countdown(3), [3, 2, 1])
+  s.check("closures", adder(1)(2)(3), 6)
+  c = counter()
+  c()
+  s.check("state", c() + c(), 5)
+  d = counter()
+  s.check("own state", d(), 1)
+  s.check("function as value", [1, 2, 3].map(fact), [1, 2, 6])
+  fib = { n | n < 2 ? n ! fib(n - 1) + fib(n - 2) }
+  s.check("recursive block", fib(15), 610)
+  s.check("three", three(1, 2, 3), 123)
+  t = { p, q, r | p + q + r }
+  s.check("three to a block", t(1, 2, 3), 6)
+
+  # lists, strings, dictionaries
+  l = [3, 1, 2]
+  l.add(5)
+  l[1] = 4
+  s.check("list", l, [4, 1, 2, 5])
+  s.check("last", [l[4], l.size, l.contains(2)], [5, 4, true])
+  s.check("sorted", [l.sorted(), l.sorted({ p, q | p > q })], [[1, 2, 4, 5], [5, 4, 2, 1]])
+  s.check("pipeline", l.filter({ i | i > 1 }).map({ i | i * i }).reduce(0, { p, q | p + q }), 45)
+  s.check("empty", [].text, "[]")
+  s.check("joined", [1, "a", nil].join("-"), "1-a-nil")
+  s.check("nested text", [1, ["a", 2.5], true].text, "[1, [\"a\", 2.5], true]")
+  s.check("add lists", [1] + [2, 3], [1, 2, 3])
+  s.check("text", "n = " + 4 + ", " + [1], "n = 4, [1]")
+  s.check("case", "Hello".upper + "Hello".lower, "HELLOhello")
+  s.check("split", "a,b c".split(", "), ["a", "b", "c"])
+  s.check("number", "42".number + 1, 43)
+  s.check("format", format("%d%% of %x %q", 5, 255, "q"), "5% of ff \"q\"")
+  ages = Dictionary.new()
+  ages["ann"] = 30
+  ages.at("bob", put: 25)            # any Smalltalk method can be called
+  s.check("dictionary", ages["ann"] + ages["bob"], 55)
+  s.check("missing", { ages["eve"] } !> { e | e.text }, "no key \"eve\"")
+
+  # loops
+  total = 0
+  1.to(10).for({ i | total = total + i })
+  3.times({ total = total + 100 })
+  s.check("loops", total, 355)
+  blocks = []
+  1.to(3).for({ i | blocks.add({ i * 10 }) })
+  s.check("fresh each time", blocks.map({ b | b() }), [10, 20, 30])
+  i = 0
+  kept = []
+  { i < 3 }.while({ i = i + 1; k = i; kept.add({ k }) })
+  s.check("fresh in while", kept.map({ b | b() }), [1, 2, 3])
+}
+
+test_objects: { s |
+  # classes
+  s.check("method", Dog.init("Rex").intro(), "Rex says woof")
+  tweety = Bird.init("Tweety")
+  s.check("super", tweety.intro(), "Tweety says ... with 2 wings")
+  s.check("fields", [tweety.legs, tweety.wings], [2, 2])
+  tweety.name = "Bo"
+  s.check("set from outside", tweety.name, "Bo")
+  s.check("same name", [tweety.rename("Al"), tweety.name], ["Al", "Al"])
+  s.check("own text", "" + [tweety], "[<Al>]")
+  s.check("class method", Animal.kinds().size, 2)
+  s.check("operators", [Vec.init(1, 2) + Vec.init(3, 4) == Vec.init(4, 6), Vec.init(7, 8).get(2)], [true, 8])
+  s.check("identity", [tweety is tweety, Vec.init(1, 1) is Vec.init(1, 1)], [true, false])
+
+  # errors
+  s.check("caught", { boom() } !> { e | e.text }, "boom")
+  s.check("value", { 1 } !> { e | 2 }, 1)
+  s.check("plain handler", { boom() } !> 0, 0)
+  s.check("no method", { nil.launch(1) } !> Bug { e | e.text }, "nil has no launch taking 1 value")
+  s.check("wrong count", { Dog.init() ; Vec.init(1) } !> Bug { e | e.text }, "Vec has no init taking 1 value")
+  s.check("divide by zero", { 1 / 0 } !> { e | e.text }, "division by zero")
+  s.check("own error", measure(90) !> { e | [e.text, e.degrees] }, ["too hot: 90", 90])
+  s.check("described", measure(90) !> { e | e.description }, "TooHot: too hot: 90")
+  s.check("by kind", [cool({ measure(90) }), cool({ error(Burning.init(99)) })], [90, 99])
+  s.check("passed on", { cool({ 1 / 0 }) } !> { e | "outer " + e.text }, "outer division by zero")
+  s.check("wrapped", { boom() !> { e | error("setup: " + e.text) } } !> { e | e.text }, "setup: boom")
+  s.check("bugs get through", { { nil.foo } !> 0 } !> Bug { e | "bug" }, "bug")
+  s.check("everything", { nil.foo } !> Exception { e | 1 }, 1)
+  s.check("first that fits", { 1 / 0 } !> TooHot { 1 } !> ZeroDivide { 2 } !> { 3 }, 2)
+  s.check("falls to the last", boom() !> TooHot { 1 } !> ZeroDivide { 2 } !> { 3 }, 3)
+  s.check("kind after steps", { 90 } |> measure |> { v | v + 1 } !> TooHot { e | e.degrees }, 90)
+  s.check("kind on a call", measure(90) |> { v | v } !> TooHot { "hot" }, "hot")
+  s.check("cause", { boom() !> { e | error("setup") } } !> { e | [e.text, e.cause.text] }, ["setup", "boom"])
+  s.check("no cause", boom() !> { e | e.cause }, nil)
+  s.check("index", [1, 2][5] !> IndexError { e | e.text }, "no item 5, the size is 2")
+  s.check("text index", "abc"[7] !> IndexError { e | e.text }, "no item 7, the size is 3")
+  s.check("empty", [].first !> IndexError { 0 }, 0)
+  s.check("bad index", { [1]["a"] } !> Bug { e | e.text }, "an index must be a whole number, not \"a\"")
+  s.check("key", Dictionary.new()["x"] !> KeyError { 0 }, 0)
+  s.check("remove", [1].remove(4) !> KeyError { e | e.text }, "4 is not in here")
+  s.check("file", read("nope") !> FileError { "no file" }, "no file")
+  s.check("arithmetic", { 1 + nil } !> Bug { e | e.text }, "cannot do 1 + nil")
+  s.check("remainder", { 1.5 % "a" } !> Bug { e | e.text.size > 0 }, true)
+  s.check("block arguments", { { q | q }(1, 2) } !> Bug { e | e.text }, "this block takes 1 value, not 2")
+  s.check("compare", { "a" < 1 } !> Bug { e | e.text }, "cannot compare \"a\" with 1")
+  s.check("text order", ["a" < "b", "b" <= "a", "a" >= "a", "Z" > "a"], [true, false, true, false])
+  s.check("numbers", ["-12".number, " 3.5 ".number, "1.5e3".number, "25e-1".number], [-12, 3.5, 1500.0, 2.5])
+  s.check("not numbers", ["banana", "12abc", "", "1.", "-", "1 2"].map({ t | t.number !> NumberError { "no" } }),
+    ["no", "no", "no", "no", "no", "no"])
+  s.check("kid", [Kid.init().intro(), Kid.speak()], ["kid says waa", "waa"])
+  tries = 0
+  { tries = tries + 1; tries < 3 ? { boom() } } !> { e | e.retry() }
+  s.check("retry", tries, 3)
+  { boom() }.ensure({ tries = 9 }) !> { e | nil }
+  s.check("ensure", tries, 9)
+  s.check("catch a call", boom() !> { e | "got " + e.text }, "got boom")
+  risky = { boom() }
+  s.check("catch a variable", risky !> { e | 1 }, 1)
+  s.check("default", boom() !> 0, 0)
+
+  # first ? step ? step ! handler
+  s.check("step", { 4 } |> { v | v + 1 } !> { e | 0 }, 5)
+  s.check("steps", { 4 } |> { v | v + 1 } |> { v | v * 2 } !> { e | 0 }, 10)
+  s.check("no handler", { 4 } |> { v | v + 1 }, 5)
+  s.check("ignores the value", { 4 } |> { "ok" } !> { "bad" }, "ok")
+  s.check("ran, though false", { false } |> { "ran" } !> { "bad" }, "ran")
+  s.check("first fails", { boom() } |> { v | "ok" } !> { e | e.text }, "boom")
+  s.check("step fails", { 1 } |> { v | v / 0 } |> { v | "ok" } !> { e | e.text }, "division by zero")
+  s.check("recovers", { boom() } !> { e | 1 } |> { v | v + 1 } !> { e | 0 }, 2)
+  s.check("call as start", fact(3) |> { v | v + 1 } !> { e | 0 }, 7)
+  s.check("handler decides", boom() |> { "ok" } !> { e | e.text }, "boom")
+  s.check("named steps", { 3 } |> fact |> { v | v + 1 } !> 0, 7)
+  { found = 1 } |> { v | seen = v } !> { e | nil }
+  s.check("shares names", [found, seen], [1, 1])
+  over = { 2 }
+    |> { v | v * 3 }
+    !> { e | 0 }
+  s.check("steps over lines", over, 6)
+  s.check("error in handler", { { boom() } !> { e | error("again") } } !> { e | e.text }, "again")
+
+  # processes
+  { 6 * 7 } & job
+  s.check("result", <- job, 42)
+  { me |
+    sum = 0
+    { (n = <- me) != "stop" }.while({ sum = sum + n })
+    sum -> me
+  } & adding
+  1 -> adding
+  2 -> adding
+  "stop" -> adding
+  got <- adding
+  s.check("conversation", got, 3)
+  { sleep(0.02); "slow" } & slow
+  { "fast" } & fast
+  s.check("both ran", [<- slow, <- fast], ["slow", "fast"])
+  { me | { x = <- me; x != nil }.while({ x * 10 -> me }) } & net
+  7 -> net
+  s.check("over a channel", { 1 + <- net } |> { v | v ^ 2 } |> { v | v } !> { e | 0 }, 5041)
+  s.check("ended", { <- job } !> { e | e.text }, "nothing to receive, the process has ended")
+}
+
+Main: {
+  s = Score.init()
+  test_values(s)
+  test_blocks(s)
+  test_objects(s)
+  s.check("text contains", ["abc".contains("bc"), "abc".contains("ac"), "abc".contains(""), "".contains("a"), "aab".contains("ab"), "abc".contains(1)],
+    [true, false, true, false, true, false])
+  s.check("text reversed", ["abc".reversed, "".reversed], ["cba", ""])
+  d = Dictionary.new(); d["a"] = 1; d["b"] = 2
+  s.check("dictionary values", d.values.sorted, [1, 2])
+  s.check("arguments", include("std").env.args, [])
+  print(s.good, "passed,", s.bad, "failed")
+  s.bad > 0 ? { System.exit(1) }
+}

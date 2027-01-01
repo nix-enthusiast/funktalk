@@ -1,0 +1,32 @@
+## The trees that funkc makes:  tests/run.py parser
+## To see that of a text of your own:  funk tests/funkc/parser.funk "1 + 2 * 3"
+
+parser = include("../../funkc/src/parser.funk")
+std = include("std")
+
+tree: { text | { parser.Parser.init(text).all().text } !> { e | e.text } }
+
+CASES: { [
+  ("one operator", ["7": "7", "(x)": "x", "1 + 2": "(+ 1 2)"]),
+  ("stronger ones first", ["1 + 2 * 3": "(+ 1 (* 2 3))", "1 * 2 + 3": "(+ (* 1 2) 3)",
+                           "a + b * c - d": "(- (+ a (* b c)) d)"]),
+  ("from left to right", ["1 - 2 - 3": "(- (- 1 2) 3)", "8 / 4 * 2": "(* (/ 8 4) 2)"]),
+  ("brackets", ["(1 + 2) * 3": "(* (+ 1 2) 3)", "2 * (3 - (4 - 5))": "(* 2 (- 3 (- 4 5)))"]),
+  ("powers, from right to left", ["2 ^ 3 ^ 2": "(^ 2 (^ 3 2))", "2 * 3 ^ 2 + 1": "(+ (* 2 (^ 3 2)) 1)",
+                                  "2 ^ 3 ^ 2 ^ 1 * 4 - 1": "(- (* (^ 2 (^ 3 (^ 2 1))) 4) 1)"]),
+  ("mistakes", ["1 +": "line 1: expected a value, found 'the end'", "(1 + 2": "line 1: expected ')', found 'the end'",
+                "1 2": "line 1: unexpected '2'"])
+] }
+
+Main: {
+  $std.env.args > 0 ? { print(tree(std.env.args.join(" "))); System.exit(0) }
+  good = 0; bad = 0
+  CASES().for({ name, cases |
+    cases.for({ text, want |
+      got = tree(text)
+      got == want ? { good += 1 } ! { bad += 1; print("FAILED", name + ":", text, " got", got, " wanted", want) }
+    })
+  })
+  print(good, "passed,", bad, "failed")
+  bad > 0 ? { System.exit(1) }
+}

@@ -79,6 +79,35 @@
         meta = { inherit description; };
       };
 
+      # Runs all tests in a sandbox, for `nix flake check`.
+      makeTests =
+        pkgs:
+        pkgs.stdenvNoCC.mkDerivation {
+          name = "funktalk-tests";
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [
+              ./LICENSE
+              ./README.md
+              ./THIRD-PARTY.md
+              ./docs
+              ./examples
+              ./funkc
+              ./ide
+              ./lib
+              ./tests
+              ./tools
+              ./vm
+              ./website
+            ];
+          };
+          nativeBuildInputs = basics pkgs;
+          __darwinAllowLocalNetworking = true; # two tests start a server on localhost
+          dontConfigure = true;
+          buildPhase = "python3 tests/run.py";
+          installPhase = "touch $out";
+        };
+
       # What every shell for FunkTalk has: the tools, and bin/ on the PATH.
       basics = pkgs: [
         pkgs.git
@@ -195,6 +224,7 @@
 
       checks = forAll (pkgs: {
         funktalk = makeFunktalk pkgs;
+        tests = makeTests pkgs;
       });
 
       devShells = forAll (pkgs: {

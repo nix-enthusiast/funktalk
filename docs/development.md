@@ -24,7 +24,21 @@ the [README](../README.md) and the [language](language.md).
 
     nix develop                    # or have python3 (3.11 or newer), wasmtime and git
     funk examples/first.funk
-    tests/all.sh
+    tests/run.py                   # or only some: tests/run.py core parser
+
+`tests/run.py` needs nothing but Python, git and wasmtime, so it is the same on every system
+(on Windows: `python tests\run.py`). Every `.funk`, `.st` and `.py` file in a folder there is a
+test, without a list. `nix flake check` runs them all too, in a sandbox.
+
+    tests/
+      core/      the language and core, in FunkTalk. Also pass on a VM with 320 KB
+      std/       what only std has
+      compiler/  programs it must reject (rejected.txt), and the limits of the bytecode
+      funkc/     the compiler in FunkTalk: its tokens and trees
+      commands/  funk, disco and sessions
+      website/   every example in the docs and on the website, and the page for Squeak
+      vm/        is vm/prebuilt up to date?
+      data/      a project and a library that tests use
 
 Nothing needs compiling: a Wasm module is the same on every system, so the VM is
 kept in git, in `vm/prebuilt`. After a change in `vm/`:
@@ -116,7 +130,7 @@ See Projects in `docs/language.md`. The parts are `tools/disco.py` (commands),
 `tools/packages.py` (disco.toml, disco.lock, where packages live) and
 `tools/modules.py` (`include`). `funk folder` also runs a project, but fetches
 nothing.
-Tests: `tests/disco.sh` and `tests/modules.sh`.
+Tests: `tests/commands/disco.py` and `tests/compiler/programs.py`.
 
 ## The website
 
@@ -139,4 +153,4 @@ Tests: `tests/disco.sh` and `tests/modules.sh`.
 - Every `website/examples/*.funk` is a button. `16-word-count.funk` would be "Word count".
 - `disco build --session` makes an image for **Import image**.
   **Export image** saves the session as one, but not the files a program wrote.
-- `python3 tests/session.py` tests all of this without a browser.
+- `tests/run.py sessions` tests all of this without a browser.

@@ -16,7 +16,18 @@ jobs:
       - uses: cachix/install-nix-action@v32
       - run: nix build --print-build-logs
       - run: echo 'print("Hello from Nix")' | nix run
-      - run: nix develop -c tests/all.sh
+      - run: nix flake check --print-build-logs
+  windows:
+    # Without Nix: only Python, git and wasmtime. Not known to pass yet
+    continue-on-error: true
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: bytecodealliance/actions/wasmtime/setup@v1
+      - run: python tests/run.py
   vm:
     # Does the VM still build from source, and does it pass with little memory?
     runs-on: ubuntu-latest
@@ -28,6 +39,5 @@ jobs:
           nix develop .#vm -c bash -ec '
             export HEAP=327680 PAGES=9 FUNK_VM=$PWD/small.wasm
             vm/build.sh small.wasm
-            # a small device has only core, so not std.funk
-            for t in tests/*.funk; do [ $t = tests/std.funk ] || bin/funk $t; done
-            bin/funk tests/tests.st'
+            # a small device has only core
+            tests/run.py core/'

@@ -1,0 +1,84 @@
+# Programs that the compiler must reject. Behind --- is a part of the message, then the program.
+# Behind === is the name of a file that the programs include. Used by programs.py.
+
+=== broken.funk
+f: { x | x
+
+=== wrong.funk
+f: { x | y }
+
+=== loop.funk
+a = include("p.funk").b
+
+--- std has no 'zzz'. It has continuations, entropy, env, files, json, math, random, time
+std = include("std")
+Main: { std.zzz }
+
+--- math has no 'gdc', did you mean 'gcd'
+std = include("std")
+Main: { std.math.gdc(1, 2) }
+
+--- gcd takes 2 arguments, not 1
+std = include("std")
+Main: { std.math.gcd(1) }
+
+--- make an object with Random.init
+std = include("std")
+Main: { std.random.Random(1) }
+
+--- math is a module
+std = include("std")
+Main: { std.math(1) }
+
+--- there is no file nope.funk
+x = include("nope.funk")
+Main: { 1 }
+
+--- there is no library greeet
+x = include("greeet")
+Main: { 1 }
+
+--- broken.funk:2: the block opened on line 1 is never closed
+x = include("broken.funk")
+Main: { 1 }
+
+--- wrong.funk:1: unknown name 'y'
+x = include("wrong.funk")
+Main: { 1 }
+
+--- refers to itself
+b = include("loop.funk").a
+Main: { 1 }
+
+--- include takes one text in quotes
+Main: { x = "std"; include(x) }
+
+--- include takes "std", "core"
+x = include("std/math")
+Main: { 1 }
+
+--- = is only for include
+x = 3
+Main: { x }
+
+--- std is defined twice
+std = include("std")
+std: { 1 }
+Main: { 1 }
+
+--- 'std' is already the name of an include
+std = include("std")
+Main: { std = 1 }
+
+--- is built in
+include: { x | x }
+Main: { 1 }
+
+--- math has no 'Foo'
+std = include("std")
+class A is std.math.Foo { }
+Main: { 1 }
+
+--- math has no 'Foo'
+std = include("std")
+Main: { 1.foo !> std.math.Foo { 2 } }

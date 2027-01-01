@@ -1,0 +1,112 @@
+# Self-checking tests for maps, pairs and atoms: funk tests/core/maps.funk
+
+class Score {
+  init: { self | self.good = 0; self.bad = 0 }
+  check: { self, name, actual, expected |
+    actual == expected ? { self.good += 1 } ! {
+      self.bad += 1
+      printf("FAIL %s: got %q, wanted %q\n", name, actual, expected)
+    }
+  }
+}
+
+class Bag {
+  init: { self, items | self.items = items }
+  size: { self | $self.items }
+}
+light: { color | color == @red ? "stop" ! "go" }
+
+add: { a, b | a + b }
+min_max: { list | (list.sorted.first, list.sorted.last) }
+
+Main: {
+  s = Score.init()
+  map = [a in [1, 2, 3, 4], b in [6, 7, 8, 9] | (a, b)].toMap()
+  s.check("map of two lists", [map[1], map[4], $map, map.keys], [6, 9, 4, [1, 2, 3, 4]])
+  s.check("map with a calculation", [a in [1, 2, 3, 4], b in [5, 6, 7, 8] | (a, b + a)].toMap()[3], 10)
+  old = map
+  map += (5, 10)
+  s.check("map and a pair", [map[5], map.has(5), old.has(5), map.has(10)], [10, true, false, false])
+  s.check("map and a map", ([1: 2, 3: 4] + [3: 5, 6: 7]).text, "[1: 2, 3: 5, 6: 7]")
+  k = "z"
+  s.check("map written out", [k: 1, "b": 2, @c: 3, (1, 2): 4,].text, "[\"z\": 1, \"b\": 2, @c: 3, (1, 2): 4]")
+  s.check("empty map", [[:].text, $[:], [:].has(1)], ["[:]", 0, false])
+  s.check("a range as a key", [(1..3): "low"][1..3], "low")
+  s.check("missing key", { [1: 2][3] } !> KeyError { e | e.text }, "no key 3")
+  s.check("map in a map", [1: [2: [3]]][1][2], [3])
+
+  s.check("list from one", [[x in 1..5 | x * x], [x in [] | x], [x in [3: 4] | x]], [[1, 4, 9, 16, 25], [], [(3, 4)]])
+  s.check("shortest decides", [i in 1.., x in ["a", "b"] | (i, x)], [(1, "a"), (2, "b")])
+  s.check("three together", [a in [1, 2], b in [3, 4], c in 5.. | a + b + c], [9, 12])
+  s.check("inside each other", [x in 1..3 | [y in 1..x | x * y]], [[1], [2, 4], [3, 6, 9]])
+  s.check("all endless", ({ [a in 1.., b in 2.. | a] } !> Bug { e | e.text }), "one of these needs an end: [1.., 2..]")
+
+  p = (1, "a")
+  s.check("pair", [p.first, p.second, p[2], p.text, p == (1, "a"), p == (1, "b")], [1, "a", "a", "(1, \"a\")", true, false])
+
+  s.check("atoms", [light(@red), light(@green), @red == @red, @red != @blue], ["stop", "go", true, true])
+  s.check("atoms are not texts", [@red == "red", "red" == @red, @red.text == "red"], [false, false, true])
+  s.check("atoms made from texts", [("re" + "d").atom is @red, ("ne" + "ver1").atom is ("nev" + "er1").atom], [true, true])
+  s.check("text of atoms", format("%s %q %q %q", @red, @red, @class, @"two words"), "red @red @class @\"two words\"")
+  s.check("atoms and texts as keys", [@a: 1, "a": 2].size, 2)
+
+  s.check("size", [$"hello", $[1, 2] + 1, $Bag.init([1, 2, 3]), $Bag.init([1, 2]).items, $(1..10:2)], [5, 3, 3, 2, 5])
+  s.check("texts", ["ab" == "a" + "b", "ab" == "aB", "ab" == "abc", "ab" == 3, "" == ""], [true, false, false, false, true])
+
+  # tuples
+  three = [a in 1..3, b in 4..6, c in 7..9 | (a, b, c)]
+  s.check("tuples", [three[2], three[2][3], $three[1], three[1][2..], three[1].last, (1, 2, 3) == (1, 2, 3), (1, 2, 3) == (1, 2), (1, 2) == [1, 2], (1, (2, 3)).text],
+    [(2, 5, 8), 8, 3, [4, 7], 7, true, false, false, "(1, (2, 3))"])
+  seen = []; three.for({ a, b, c | seen.add(a * b * c) })
+  s.check("taken apart", [seen, three.map({ a, b, c | c - a }), [(1, 2), (3, 4)].map(add), [(1, 2)].map({ t | t[2] })], [[28, 80, 162], [6, 6, 6], [3, 7], [2]])
+  s.check("wrong size", { three.for({ a, b | a }) } !> Bug { e | e.text }, "this block takes 2 values, but (1, 4, 7) has 3")
+  s.check("in a comprehension", [[(a, b) in [(1, 2), (3, 4)] | a * b], [(a, (b, c)) in [(1, (2, 3))], d in 4.. | [a, b, c, d]]], [[2, 12], [[1, 2, 3, 4]]])
+  (low, high) = min_max([3, 1, 2])
+  (high, low) = (low, high)
+  s.check("several names", [low, high], [3, 1])
+  (a, (b, l)) = (1, [2, [0, 0]]); (l[1], l[2]) = (b, a)
+  s.check("lists, and into a list", [a, b, l], [1, 2, [2, 1]])
+  s.check("names and values", [{ (a, b) = (1, 2, 3) } !> Bug { e | e.text }, { (a, b) = 5 } !> Bug { e | e.text }], ["there are 2 names, but (1, 2, 3) has 3", "there are 2 names, but 5 is no tuple or list"])
+  s.check("in a loop", { (a, b) = (0, 1); 10.times({ (a, b) = (b, a + b) }); a }(), 55)
+  s.check("never changes", { three[1][1] = 5 } !> Bug { e | e.text }, "a tuple cannot be changed, but you can make a new one")
+
+  # to maps, and loops over them
+  s.check("toMap", [three.toMap(), [a in [1, 1, 2], b in 4.. | (a, b)].toMap(), [].toMap()], [[1: (4, 7), 2: (5, 8), 3: (6, 9)], [1: 5, 2: 6], [:]])
+  s.check("toMap needs tuples", { [1].toMap() } !> Bug { e | e.text }, "a map is made from tuples such as (key, value), not from 1")
+  m = ["a": 1, "b": 2]
+  s.check("loops over a map", [m.map({ k, v | k + v }), m.map({ t | t }), m.filter({ k, v | v > 1 }).toMap(), m.asList(), [(k, v) in m | v], m.any({ k, v | v == 2 })],
+    [["a1", "b2"], [("a", 1), ("b", 2)], ["b": 2], [("a", 1), ("b", 2)], [1, 2], true])
+  s.check("remove", [m.remove("a"), m, { m.remove("a") } !> KeyError { e | e.text }], [1, ["b": 2], "no key \"a\""])
+  f = Map.fixed(2); f[1] = 1; f[2] = 2; f[1] = 3
+  s.check("fixed size", [f, { f[3] = 1 } !> { e | e.text }, $f, $Map.init()], [[1: 3, 2: 2], "no room for the key 3, this map holds 2", 2, 0])
+
+  # the arrays under a map: many keys, holes, and keys that are far apart
+  random = include("std").random.seeded(7)
+  m = [:]; list = []; wrong = 0
+  1500.times({
+    k = random.int(1, 50); k = k % 3 == 0 ? "k" + k ! k * 256
+    m.has(k) == list.contains(k) ? nil ! { wrong += 1 }
+    random.int(1, 10) > 4
+      ? { m[k] = k; list.contains(k) ? nil ! { list.add(k) } }
+      ! { m.has(k) ? { m.remove(k); list = list.filter({ x | x != k }) } }
+    $m == $list and m.keys == list ? nil ! { wrong += 1 }
+  })
+  s.check("many changes", [wrong, m == m + [:], m == m + (1, 1)], [0, true, false])
+  m = [n in 1..5 | (n, n)].toMap()
+  m.for({ k, v | m[k + 5] = v; m[k] = 0 })
+  s.check("changes in a loop", m, [1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 2, 8: 3, 9: 4, 10: 5])
+  s.check("no text twice", [$[n in 1..100 | ("name" + n, n)].toMap(), $[@a: 1, "a": 2]], [100, 2])
+  (a, b) = (1, 2); (a, b) = (b, a); (a, (b, l)) = (b, (a, 3))
+  s.check("side by side", [a, b, l], [1, 2, 3])
+
+  # remember
+  fib = { n | n < 2 ? n ! fib(n - 1) + fib(n - 2) }.remember()
+  s.check("remember", [fib(80), fib[10], $fib, fib.has(81), fib[81] !> nil], [23416728348467685, 55, 81, false, nil])
+  count = 0
+  g = { a, b | count += 1; a ^ b }.remember(2)
+  s.check("several values", [g(2, 10), g(2, 10), g((2, 10)), g[(2, 10)], count, [(2, 10)].map(g), 5 |> { x | x } |> fib], [1024, 1024, 1024, 1024, 1, [1024], 5])
+  g(1, 1); g(1, 2)
+  s.check("the newest ones", g.known, [(1, 1): 1, (1, 2): 1])
+  print(s.good, "passed,", s.bad, "failed")
+  s.bad > 0 ? { System.exit(1) }
+}

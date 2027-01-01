@@ -1,0 +1,56 @@
+# Self-checking tests for what std has and core has not: funk tests/std/system.funk
+# They make a folder std-test here and remove it again.
+
+class Score {
+  init: { self | self.good = 0; self.bad = 0 }
+  check: { self, what, got, want |
+    got == want ? { self.good += 1 } ! { self.bad += 1; print("FAIL", what + ": got", got, "wanted", want) }
+  }
+}
+std = include("std")
+files = std.files
+entropy = std.entropy
+
+Main: {
+  s = Score.init()
+  message = { block | { block(); "no error" } !> FileError { e | e.text } }
+
+  files.makeFolder("std-test/a/b")
+  files.makeFolder("std-test/a/b")
+  write("std-test/x.txt", "one\ntwo\n\nçay")
+  files.copy("std-test/x.txt", "std-test/ç y.txt")
+  s.check("list", files.list("std-test"), ["a", "x.txt", "ç y.txt"])
+  s.check("about", [files.size("std-test/x.txt"), files.isFolder("std-test/a"), files.isFolder("std-test/x.txt"), files.isFolder("nope")], [13, true, false, false])
+  s.check("exists", [files.exists("std-test/a"), files.exists("std-test/x.txt"), files.exists("std-test/z")], [true, true, false])
+  s.check("changed", (std.time.unix - files.changed("std-test/x.txt")) < 60, true)
+  lines = []; files.eachLine("std-test/x.txt", { l | lines.add(l) })
+  s.check("each line", [lines, files.lines("std-test/x.txt")], [["one", "two", "", "çay"], ["one", "two", "", "çay"]])
+  s.check("parts", [files.part("std-test/x.txt", 5, 3).decode, $files.part("std-test/x.txt", 10, 100), $files.part("std-test/x.txt", 100, 10)], ["two", 4, 0])
+  files.rename("std-test/x.txt", "std-test/a/z.txt")
+  s.check("rename", [files.list("std-test/a"), read("std-test/a/z.txt")], [["b", "z.txt"], "one\ntwo\n\nçay"])
+
+  s.check("not empty", message({ files.remove("std-test/a") }).contains("cannot remove std-test/a: "), true)
+  s.check("not there", [message({ files.remove("nope") }), message({ files.list("nope") }), message({ files.rename("nope", "x") }), message({ files.size("nope") }), message({ files.eachLine("nope", { l | l }) })],
+    ["cannot remove nope: No such file or directory", "cannot list nope: No such file or directory", "cannot rename nope: No such file or directory", "cannot find nope", "cannot read nope: No such file or directory"])
+  s.check("outside", [message({ files.list("..") }).contains("cannot list .."), files.exists("../.."), message({ files.makeFolder("../sly") }).contains("cannot make")], [true, false, true])
+
+  # longer than one piece, with letters across their borders
+  long = [n in 1..100 | "çığ " + n + "\n"].join("")
+  write("std-test/long", ""); 20.times({ append("std-test/long", long) })
+  files.copy("std-test/long", "std-test/copy")
+  n = 0; same = true
+  files.eachLine("std-test/copy", { l | same = same and l == "çığ " + (n % 100 + 1); n += 1 })
+  s.check("a long file", [n, same, files.size("std-test/copy")], [2000, true, $long.bytes * 20])
+
+  ["std-test/a/z.txt", "std-test/a/b", "std-test/a", "std-test/ç y.txt", "std-test/long", "std-test/copy", "std-test"].for({ x | files.remove(x) })
+  s.check("all gone", files.exists("std-test"), false)
+
+  s.check("arguments", std.env.args, [])
+  s.check("environment", [std.env.variables.has("no such thing"), std.env.variables["no such thing"] !> nil], [false, nil])
+
+  s.check("entropy", [$entropy.bytes(300), entropy.bytes(20) == entropy.bytes(20), $entropy.token, entropy.token == entropy.token], [300, false, 32, false])
+  dice = [x in 1..300 | (entropy.int(1, 6), 1)].toMap().keys.sorted
+  s.check("numbers", [dice, entropy.int(5, 5), entropy.int(0, 2 ^ 100) >= 2 ^ 60], [[1, 2, 3, 4, 5, 6], 5, true])
+  print(s.good, "passed,", s.bad, "failed")
+  s.bad > 0 ? { System.exit(1) }
+}

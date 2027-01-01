@@ -1,0 +1,62 @@
+# Self-checking tests for effects, made of continuations: funk tests/core/effects.funk
+
+co = include("core").continuations
+effect: { co.named(@effect) }
+
+class Score {
+  init: { self | self.good = 0; self.bad = 0 }
+  check: { self, name, actual, expected |
+    actual == expected ? { self.good += 1 } ! {
+      self.bad += 1
+      printf("FAIL %s: got %q, wanted %q\n", name, actual, expected)
+    }
+  }
+}
+
+
+## Stops, and lets the handler decide what this answers.
+perform: { op, value | effect().capture({ rest | [op, value, rest] }) }
+
+## Runs the body. The handler gets each effect and answers what the body goes on with.
+handle: { body, handler |
+  step = effect().mark({ [@done, body(), nil] })
+  { step[1] != @done }.while({ step = step[3].run(handler(step[1], step[2])) })
+  step[2]
+}
+
+## Goes on once for each value of an effect.
+all: { body |
+  go = { step | step[1] == @done ? [step[2]] ! step[2].map({ v | go(step[3].run(v)) }).reduce([], { a, b | a + b }) }
+  go(effect().mark({ [@done, body(), nil] }))
+}
+
+counter: { 5.times({ perform(@put, perform(@get, nil) + 1) }); perform(@get, nil) }
+nested: {
+  handle({ perform(@a, 1) + perform(@b, 2) }, { op, value | op == @a ? value * 10 ! perform(op, value) })
+}
+
+Main: {
+  s = Score.init()
+  s.check("one effect", handle({ "Hello, " + perform(@ask, "Name?") }, { op, value | "Ada" }), "Hello, Ada")
+  s.check("none", handle({ 7 }, { op, value | error("not called") }), 7)
+  state = 10
+  s.check("state", handle(counter, { op, value | op == @get ? state ! { state = value } }), 15)
+  s.check("passed on to the next handler", handle(nested, { op, value | value * 100 }), 210)
+  s.check("several times", all({ a = perform(@pick, [1, 2]); b = perform(@pick, ["x", "y"]); (a, b) }),
+    [(1, "x"), (1, "y"), (2, "x"), (2, "y")])
+  s.check("choose passes over the mark of handle",
+    co.mark({ handle({ a = co.choose([1, 2]); b = perform(@ask, nil); [a + b] }, { op, value | 10 }) }), [11, 12])
+  s.check("and handle over that of choose",
+    handle({ co.mark({ [co.choose([1, 2]) + perform(@ask, nil)] }) }, { op, value | 10 }), [11, 12])
+  (tea, milk) = (co.named(@tea), co.named(@milk))
+  s.check("names", tea.mark({ 1 + milk.mark({ 2 + tea.capture({ rest | rest.run(10) + rest.run(20) }) }) }), 36)
+  s.check("no mark of that name", { co.mark({ tea.capture({ rest | 1 }) }) } !> { e | e.text },
+    "capture needs a mark named tea around it")
+  s.check("many without a name",
+    { step = co.mark({ 2000.times({ co.capture({ rest | rest }) }); nil }); n = 0
+      { step != nil }.while({ n += 1; step = step.run(nil) }); n }(), 2000)
+  s.check("many, without using up the memory",
+    handle({ n = 0; 3000.times({ n += perform(@one, nil) }); n }, { op, value | 1 }), 3000)
+  print(s.good, "passed,", s.bad, "failed")
+  s.bad > 0 ? { System.exit(1) }
+}

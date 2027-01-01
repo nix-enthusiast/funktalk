@@ -1,0 +1,4 @@
+# The tests compare files byte by byte, also on Windows
+* text=auto eol=lf
+*.image binary
+*.wasm binary
