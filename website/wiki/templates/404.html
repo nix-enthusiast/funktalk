@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Page not found · {{ config.title }}{% endblock %}
+{% block main %}
+  <h1>Page not found</h1>
+  {{ <error_block code="404" icon="link_off" lead="No page answers to that address. It may have been renamed, merged into another entry, or never written." /> }}
+  <h2>Where to go next</h2>
+  <ul>
+    <li><a href="{{ get_url(path="/", lang=lang) }}">Main page</a></li>
+    <li><a href="{{ get_url(path='@/portals/_index.md', lang=config.default_language) }}">Browse the portals</a></li>
+  </ul>
+{% endblock %}

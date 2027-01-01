@@ -1,0 +1,132 @@
+{# Blocks. Zola 0.23 removed shortcodes; these are Tera components, invoked
+   from markdown as {{ <callout kind="note"> }} … or inline self-closing.
+   Every one emits the same id-keyed markup js/*.js already knows. #}
+
+{% component block_head(label, tag="", id="", actions="") %}
+{% set acts = actions | split(pat=" ") %}
+<div class="block-head">
+  <span class="block-label">{{ label }}</span>
+  {% if tag %}<span class="block-tag">{{ tag }}</span>{% endif %}
+  {% if "copy" in acts %}<button type="button" data-act="copy" data-target="{{ id }}">Copy</button>{% endif %}
+  {% if "run" in acts %}<button type="button" data-act="run" data-target="{{ id }}"><span class="material-symbols-outlined">play_arrow</span>Run</button>{% endif %}
+</div>
+{% endcomponent block_head %}
+
+{% component callout(kind="note", label="") %}
+<div class="callout" data-callout="{{ kind }}">
+  <div class="block-head"><span class="block-label">{% if label %}{{ label }}{% else %}{{ kind }}{% endif %}</span></div>
+  <div class="callout-body">{{ body | markdown | safe }}</div>
+</div>
+{% endcomponent callout %}
+
+{% component code(id, lang="", label="Code", run=false) %}
+{% if run %}{% set acts = "copy run" %}{% else %}{% set acts = "copy" %}{% endif %}
+{# The markdown filter runs Zola's own renderer, so the body comes back
+   syntax-highlighted exactly like a plain fence — an authored block emitted a
+   raw <pre> before, which is why Run blocks were the only unhighlighted ones.
+   js/code-block.js then stamps data-code onto the <pre> this produces. #}
+{% set fence = "```" ~ lang ~ "\n" ~ body ~ "\n```" %}
+<div class="block" data-code-host="{{ id }}" data-lang="{{ lang }}">
+  {{ <block_head label={label} tag={lang} id={id} actions={acts} /> }}
+  {{ fence | markdown | safe }}
+</div>
+{% endcomponent code %}
+
+{% component graphviz(id, engine="dot", label="Diagram", caption="") %}
+<figure class="block">
+  {{ <block_head label={label} tag={engine} id={id} actions="copy" /> }}
+  <div class="block-body center">
+    <pre data-dot="{{ id }}" data-engine="{{ engine }}" hidden>{{ body }}</pre>
+    <div data-dot-target="{{ id }}"></div>
+  </div>
+  {% if caption %}<figcaption>{{ caption | markdown(inline=true) | safe }}</figcaption>{% endif %}
+</figure>
+{% endcomponent graphviz %}
+
+{% component chart(id, label="Chart", caption="") %}
+<figure class="block">
+  {{ <block_head label={label} tag="json" id={id} actions="copy" /> }}
+  <div class="block-body">
+    <pre data-chart="{{ id }}" data-lang="json" hidden>{{ body }}</pre>
+    <div data-chart-target="{{ id }}"></div>
+  </div>
+  {% if caption %}<figcaption>{{ caption | markdown(inline=true) | safe }}</figcaption>{% endif %}
+</figure>
+{% endcomponent chart %}
+
+{% component console(id, label="Console", lang="javascript", height=380, placeholder="") %}
+<div data-term="{{ id }}" data-label="{{ label }}" data-lang="{{ lang }}" data-height="{{ height }}"{% if placeholder %} data-placeholder="{{ placeholder }}"{% endif %}></div>
+{% endcomponent console %}
+
+{% component figure_image(src, alt="", label="Image", caption="", zoom=true) %}
+<figure class="block">
+  {{ <block_head label={label} /> }}
+  <div class="block-body flush">
+    <img src="{{ src }}" loading="lazy" decoding="async"{% if zoom %} data-zoom="1"{% endif %} alt="{{ alt }}">
+  </div>
+  {% if caption %}<figcaption>{{ caption | markdown(inline=true) | safe }}</figcaption>{% endif %}
+</figure>
+{% endcomponent figure_image %}
+
+{% component figure_video(src, poster="", label="Video", caption="") %}
+<figure class="block">
+  {{ <block_head label={label} /> }}
+  <div class="block-body flush">
+    <video controls preload="metadata"{% if poster %} poster="{{ poster }}"{% endif %}><source src="{{ src }}"></video>
+  </div>
+  {% if caption %}<figcaption>{{ caption | markdown(inline=true) | safe }}</figcaption>{% endif %}
+</figure>
+{% endcomponent figure_video %}
+
+{% component figure_audio(src, label="Audio", caption="") %}
+<figure class="block">
+  {{ <block_head label={label} /> }}
+  <div class="block-body"><audio controls preload="metadata" data-audio-src="{{ src }}"></audio></div>
+  {% if caption %}<figcaption>{{ caption | markdown(inline=true) | safe }}</figcaption>{% endif %}
+</figure>
+{% endcomponent figure_audio %}
+
+{% component tabs(id) %}
+<div data-tabs="{{ id }}">{{ body | safe }}</div>
+{% endcomponent tabs %}
+
+{% component tab(label) %}
+<div data-tab="{{ label }}">{{ body | markdown | safe }}</div>
+{% endcomponent tab %}
+
+{% component expand(label, symbol="expand_more", spin=true) %}
+<details data-expand="1" data-symbol="{{ symbol }}" data-spin="{{ spin }}">
+  <summary>{{ label }}</summary>
+  <div>{{ body | markdown | safe }}</div>
+</details>
+{% endcomponent expand %}
+
+{% component columns(size="regular") %}
+{# split on the magic separator, exactly like the prototype's data-column-break #}
+{# every line must start at column 0: four leading spaces make the markdown
+   parser treat the emitted HTML as an indented code block #}
+<div data-columns="1" data-size="{{ size }}">
+{%- for part in body | split(pat="<--->") %}
+{% if not loop.first %}<div data-column-break="1"></div>{% endif %}
+<div>{{ part | markdown | safe }}</div>
+{%- endfor %}
+</div>
+{% endcomponent columns %}
+
+{% component infobox(title="At a glance") %}
+{# one per page; js/infobox.js drops any extra #}
+<div data-infobox="1" class="infobox">
+  <div class="infobox-title">{{ title }}</div>
+  {{ body | markdown | safe }}
+</div>
+{% endcomponent infobox %}
+
+{% component error_block(code, icon, lead) %}
+<div class="block">
+  <div class="block-head"><span class="block-label">Error</span><span class="block-tag">{{ code }}</span></div>
+  <div class="block-body error">
+    <span class="material-symbols-outlined">{{ icon }}</span>
+    <div>{{ lead }}</div>
+  </div>
+</div>
+{% endcomponent error_block %}

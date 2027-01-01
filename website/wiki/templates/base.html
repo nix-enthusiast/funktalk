@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+{%- set rtl = ["ar", "fa", "he", "ur"] -%}
+<html lang="{{ lang }}" dir="{% if lang in rtl %}rtl{% else %}ltr{% endif %}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ config.title }}{% endblock %}</title>
+  <link rel="icon" href="data:,">
+
+  {# compiled by Zola from sass/site.scss #}
+  <link rel="stylesheet" href="{{ get_url(path='site.css', cachebust=true) }}">
+  {# Giallo emits these from light_theme/dark_theme with style = "class".
+     No media query: js/theme.js enables exactly one, so a reader on a light
+     OS who picks Dark gets dark code too. #}
+  <link rel="stylesheet" id="giallo-light" href="{{ get_url(path='giallo-light.css') }}">
+  <link rel="stylesheet" id="giallo-dark" href="{{ get_url(path='giallo-dark.css') }}" disabled>
+
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['\\(', '\\)']], displayMath: [['$$', '$$']] },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+    window.FunkTalk = {
+      modules: [],
+      searchIndex: '{{ get_url(path="search_index." ~ lang ~ ".json") }}',
+      runners: '{{ get_url(path="runners.json") }}',
+      libs: {
+        mathjax: 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js',
+        viz: 'https://unpkg.com/@viz-js/viz@3.2.0/lib/viz-standalone.js',
+        uplot: 'https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.iife.min.js',
+        uplotCss: 'https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.min.css',
+        lunr: '{{ get_url(path="elasticlunr.min.js") }}'
+      }
+    };
+    window.FunkTalk.add = function (m) {
+      var at = window.FunkTalk.modules.findIndex(function (x) { return x.name === m.name; });
+      if (at < 0) window.FunkTalk.modules.push(m); else window.FunkTalk.modules[at] = m;
+    };
+  </script>
+  {# MathJax, viz-js, uPlot and elasticlunr are NOT loaded here: most pages
+     need none of them, and viz-standalone alone is well over a megabyte.
+     The loader at the end of <body> fetches each one only when the page
+     actually contains the block that needs it; elasticlunr waits for the
+     first search. Their URLs live in window.FunkTalk.libs. #}
+  {% block head %}{% endblock %}
+</head>
+<body>
+<header class="site-header">
+  <div class="brand" data-pop="menu">
+    <button type="button" class="icon-btn" data-menu-toggle aria-label="Main menu">
+      <span class="material-symbols-outlined">menu</span>
+    </button>
+    <a class="wordmark" href="{{ get_url(path="/", lang=lang) }}">{{ config.title }}</a>
+    <nav class="pop" data-pop-panel="menu" hidden>
+      <div class="pop-head"><span>Main menu</span><button type="button" data-menu-dock>move to sidebar</button></div>
+      {% for item in config.extra.menu %}
+        {%- set rel = item.path -%}
+        {%- set_global href = get_url(path="@/" ~ rel, lang=config.default_language) -%}
+        {%- if rel is ending_with(pat="_index.md") -%}
+          {%- set sec = get_section(path=rel, lang=lang, allow_missing=true) -%}
+          {%- if sec -%}{%- set_global href = sec.permalink -%}{%- endif -%}
+        {%- else -%}
+          {%- set pg = get_page(path=rel, lang=lang, allow_missing=true) -%}
+          {%- if pg -%}{%- set_global href = pg.permalink -%}{%- endif -%}
+        {%- endif -%}
+        <a href="{{ href | safe }}">{{ item.name }}</a>
+      {% endfor %}
+      <a href="{{ config.extra.repository }}">Source code</a>
+    </nav>
+  </div>
+
+  <form class="search" action="{{ get_url(path='@/search.md', lang=config.default_language) }}" data-search>
+    <span class="material-symbols-outlined">search</span>
+    <input type="search" name="q" placeholder="Search FunkTalk" autocomplete="off">
+    <kbd data-search-hint></kbd>
+    <button type="submit">Search</button>
+  </form>
+
+  <div class="settings" data-pop="settings">
+    <button type="button" class="icon-btn" data-settings-toggle aria-label="Appearance">
+      <span class="material-symbols-outlined">menu</span>
+    </button>
+    <div class="pop" data-pop-panel="settings" hidden>
+      <div class="pop-head"><span>Appearance</span></div>
+      <label>Mode</label>
+      <div class="segmented" data-theme-switch>
+        <button type="button" data-theme-btn="light"><span class="material-symbols-outlined">light_mode</span></button>
+        <button type="button" data-theme-btn="dark"><span class="material-symbols-outlined">dark_mode</span></button>
+        <button type="button" data-theme-btn="auto"><span class="material-symbols-outlined">brightness_auto</span></button>
+      </div>
+      <label>Accent colour</label>
+      <div class="accent"><span data-accent-swatch></span><input data-accent-input spellcheck="false" placeholder="#8d1638"></div>
+{% if config.extra.languages | length > 1 %}
+      <label>Language</label>
+      <div class="lang" data-pop="lang">
+        <button type="button" data-lang-toggle>
+          {%- for l in config.extra.languages %}{% if l.code == lang %}{{ l.name }}{% endif %}{% endfor -%}
+          <span class="material-symbols-outlined">unfold_more</span>
+        </button>
+        <div class="pop" data-pop-panel="lang" hidden>
+          {% for l in config.extra.languages %}
+            {# fall back to that language's home when this page has no translation #}
+            {%- set_global href = get_url(path="/", lang=l.code) -%}
+            {%- if page is defined -%}
+              {%- for t in page.translations -%}{%- if t.lang == l.code -%}{%- set_global href = t.permalink -%}{%- endif -%}{%- endfor -%}
+            {%- endif -%}
+            {%- if section is defined -%}
+              {%- for t in section.translations -%}{%- if t.lang == l.code -%}{%- set_global href = t.permalink -%}{%- endif -%}{%- endfor -%}
+            {%- endif -%}
+            <a href="{{ href | safe }}" data-lang-opt="{{ l.code }}">
+              <span class="material-symbols-outlined tick">check</span>{{ l.name }}<code>{{ l.code }}</code>
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+{% endif %}
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  {% block entries %}{% endblock %}
+  <main>
+    {% block main %}{% endblock %}
+  </main>
+  {% block toc %}{% endblock %}
+</div>
+
+{% include "partials/page-meta.html" %}
+
+{# LOAD ORDER, and the single source of it: each module registers itself on
+   window.FunkTalk, site.js then builds the host and runs the first pass, and
+   libs.js fetches only what the page actually needs. site.js must follow every
+   module; libs.js must follow site.js. Add a new module to this list.
+
+   Deliberately 21 separate deferred requests rather than one bundle: Zola has
+   no JS bundler, so a bundle would be a generated artifact that a plain
+   `zola build` could not refresh, and a stale bundle ships old code
+   silently — far worse than the request count. These are same-origin,
+   deferred and cache-busted, so HTTP/2 multiplexes them cheaply. #}
+{% for f in ['theme', 'nav', 'toc', 'search', 'latex', 'graphviz', 'uplot', 'code-block', 'console', 'image', 'audio', 'video', 'tabs', 'expand', 'columns', 'infobox', 'table', 'float-mask', 'preview-card'] %}
+  <script defer src="{{ get_url(path='js/' ~ f ~ '.js', cachebust=true) }}"></script>
+{% endfor %}
+<script defer src="{{ get_url(path='js/site.js', cachebust=true) }}"></script>
+<script defer src="{{ get_url(path='js/libs.js', cachebust=true) }}"></script>
+</body>
+</html>

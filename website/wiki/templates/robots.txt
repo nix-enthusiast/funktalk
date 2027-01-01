@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+{# Zola renders this template; sitemap.xml is generated automatically. #}
+Sitemap: {{ get_url(path="sitemap.xml") }}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ taxonomy.name | capitalize }} · {{ config.title }}{% endblock %}
+
+{% block main %}
+  <h1>Topics</h1>
+  <article>
+    <p>Every entry can carry topics. Pick one to see the entries filed under it.</p>
+  </article>
+  <div class="entry-index">
+    {% for term in terms %}
+      <a href="{{ term.permalink }}">{{ term.name }} <span class="muted">({{ term.pages | length }})</span></a>
+    {% endfor %}
+  </div>
+{% endblock %}

@@ -20,7 +20,16 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python3 website/static.py site --repository "https://github.com/$GITHUB_REPOSITORY"
+      - name: Get Zola
+        run: |
+          curl -fsSL -o zola.tar.gz https://github.com/getzola/zola/releases/download/v0.23.6/zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz
+          echo "8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4  zola.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/zola"
+          tar xzf zola.tar.gz -C "$RUNNER_TEMP/zola"
+          echo "$RUNNER_TEMP/zola" >> "$GITHUB_PATH"
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: python3 website/static.py site --url "${{ steps.pages.outputs.base_url }}" --repository "https://github.com/$GITHUB_REPOSITORY"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

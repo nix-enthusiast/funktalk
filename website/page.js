@@ -28,8 +28,11 @@ function write(text, kind = "") {
   while (screen.children.length > MAX_LINES) screen.firstElementChild.remove();
   if (follow || kind === "echo") screen.scrollTop = screen.scrollHeight;
 }
-function note(text, kind = "quiet") {
+function freshLine() {
   if (screen.lastElementChild && !/\n$|^$/.test(screen.lastElementChild.textContent)) write("\n");
+}
+function note(text, kind = "quiet") {
+  freshLine();
   write(text + "\n", kind);
 }
 function banner() {
@@ -75,6 +78,7 @@ function walk(step) {
   shown = input.value;
 }
 
+if (matchMedia("(pointer: coarse)").matches || innerWidth < 600) input.placeholder = "Type a program";     // no room for more
 input.addEventListener("input", fit);
 input.addEventListener("keydown", e => {
   if (e.isComposing) return;
@@ -260,7 +264,9 @@ async function submit(text) {
   text = text.trimEnd();
   if (history.at(-1) !== text) history.push(text);
   place = history.length; draft = ""; shown = null;
-  note(`funktalk:${count}> ` + text.replaceAll("\n", "\n    "), "echo");
+  freshLine();
+  write(`funktalk:${count}> `, "mark");
+  write(text.replaceAll("\n", "\n    ") + "\n", "echo");
   put("");
   busy = true;
   prompt.textContent = "running…";
@@ -331,7 +337,7 @@ $("squeak").onclick = () => {
   const width = Math.min(1280, window.screen.availWidth), height = Math.min(860, window.screen.availHeight);
   squeak = open("squeak/", "", `popup,width=${width},height=${height}`);
 };
-$("guide-button").onclick = e => {
+if ($("guide-button")) $("guide-button").onclick = e => {       // the website has the tour instead
   const guide = $("guide");
   guide.hidden = !guide.hidden;
   e.currentTarget.setAttribute("aria-expanded", String(!guide.hidden));
@@ -342,6 +348,18 @@ for (const pre of document.querySelectorAll("#guide pre")) {
   const use = () => { if (!asking) { put(pre.textContent); $("terminal").scrollIntoView({ block: "center" }); } };
   pre.onclick = () => { if (!String(getSelection())) use(); };
   pre.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); use(); } };
+}
+
+/** The link to the source code. */
+function corner() {
+  if (info.logo) {
+    const logo = new Image();
+    logo.src = "github-mark.svg";
+    logo.alt = "";
+    logo.onload = () => { $("source").querySelector(".branch").remove(); $("source").append(logo); };
+  }
+  $("source").href = info.repository;
+  $("source").hidden = false;
 }
 
 // ---- start ----
@@ -363,14 +381,7 @@ try {
     button.onclick = () => { if (!asking) put(text); };
     $("buttons").append(button);
   }
-  $("workspace").style.setProperty("--more", Math.ceil(info.examples.length / 16) - 1);
-  if (info.logo) {
-    const logo = new Image();
-    logo.src = "github-mark.svg";
-    logo.alt = "";
-    logo.onload = () => { $("source").querySelector(".branch").remove(); $("source").append(logo); };
-  }
-  if (info.repository) { $("source").href = info.repository; $("source").hidden = false; }
+  if ($("source") && info.repository) corner();
   banner();
   ready();
   input.focus();

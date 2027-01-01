@@ -1,0 +1,188 @@
+// _06-blocks.scss — blocks: code, media, callouts, infobox, tabs, expand, columns.
+// Imported by site.scss; order matters (see that file).
+/* ── blocks ────────────────────────────────────────────────────────────── */
+
+/* NOT flow-root: a block formatting context shrinks away from a float, so the
+   blocks stopped at the infobox edge instead of running under it. js/float-mask
+   masks the overlap instead, which is what the prototype does. */
+.block, .callout, figure.block, details[data-expand] { display: block; margin: 0 0 18px; }
+figure { margin: 0 0 18px; }
+
+.block-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  background: var(--p2);
+  border: 1px solid var(--bd);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+.block-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tx3);
+}
+.block-tag {
+  border: 1px solid var(--bd);
+  border-radius: 3px;
+  padding: 1px 6px;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--tx3);
+}
+.block-tag:empty { display: none; }
+.block-head button {
+  border: 1px solid var(--bd);
+  border-radius: 3px;
+  padding: 2px 9px;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--tx2);
+  background: var(--bg);
+  cursor: pointer;
+}
+.block-head button:hover { background: var(--p2); color: var(--tx); }
+.block-head button:first-of-type { margin-left: auto; }
+.block-head button[data-act="run"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-color: var(--accbd);
+  background: var(--accbg);
+  color: var(--acctx);
+  font-weight: 600;
+}
+.block-head button[data-act="run"]:hover { background: var(--accbg2); }
+.block-head button[data-act="run"] .material-symbols-outlined { font-size: 15px; }
+
+.block-body, .block > pre, [data-output-for] > pre {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--p1);
+  border: 1px solid var(--bd);
+  border-radius: 0 0 4px 4px;
+  overflow-x: auto;
+}
+.block-body.center { display: flex; justify-content: center; }
+.block-body.flush { padding: 0; }
+.block-body.flush img, .block-body.flush video { display: block; width: 100%; height: auto; }
+.block-body.error { display: flex; align-items: flex-start; gap: 16px; padding: 18px 20px; }
+.block-body.error .material-symbols-outlined { font-size: 34px; color: var(--tx3); }
+.block > pre, [data-output-for] > pre {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--tx);
+}
+.block-body audio { width: 100%; display: block; }
+.block-body svg { max-width: 100%; height: auto; }
+
+figcaption {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--tx3);
+}
+
+img[data-zoom] { cursor: zoom-in; }
+
+.callout .block-head { background: var(--accbg); border-color: var(--accbd); }
+.callout .block-label { color: var(--acctx); }
+.callout-body {
+  padding: 12px 16px;
+  background: var(--notebg);
+  border: 1px solid var(--accbd);
+  border-radius: 0 0 4px 4px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.callout-body > :last-child { margin-bottom: 0; }
+[data-callout="warning"] .block-head { background: var(--warnhd); border-color: var(--warnbd); }
+[data-callout="warning"] .block-label { color: var(--warntx); }
+[data-callout="warning"] .callout-body { background: var(--warnbg); border-color: var(--warnbd); }
+[data-callout="tip"] .block-head { background: var(--tiphd); border-color: var(--tipbd); }
+[data-callout="tip"] .block-label { color: var(--tiptx); }
+[data-callout="tip"] .callout-body { background: var(--tipbg); border-color: var(--tipbd); }
+
+.infobox {
+  float: right;
+  width: 260px;
+  max-width: 42%;
+  margin: 4px 0 18px 24px;
+  padding: 12px 14px;
+  border: 1px solid var(--bd);
+  border-radius: 4px;
+  background: var(--p1);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.infobox-title {
+  font-family: 'Source Serif 4', Georgia, serif;
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+.infobox p { margin: 0 0 8px; }
+.infobox > :last-child { margin-bottom: 0; }
+
+/* tabs / expand / columns: js sets the geometry, this is the skin */
+[data-tabs] > div:first-child { border-bottom: 1px solid var(--bd); }
+[data-tabs] button { color: var(--tx2); }
+details[data-expand] > summary { list-style: none; }
+details[data-expand] > summary::-webkit-details-marker { display: none; }
+details[data-expand] > summary::marker { content: ""; }
+
+/* cards */
+.card {
+  display: block;
+  border: 1px solid var(--bd);
+  border-radius: 4px;
+  background: var(--p1);
+  padding: 14px 16px;
+}
+.card:hover { border-color: var(--a); text-decoration: none; }
+.card-title {
+  display: block;
+  font-family: 'Source Serif 4', Georgia, serif;
+  font-size: 19px;
+  margin-bottom: 4px;
+  color: var(--tx);
+}
+.card-sub { display: block; font-size: 14px; line-height: 1.5; color: var(--tx2); }
+.portal-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 30px;
+}
+.entry-index { display: flex; flex-direction: column; gap: 2px; }
+.entry-index a { font-size: 15.5px; padding: 2px 0; }
+.entry-index a.is-sub { font-size: 15px; padding-left: 22px; }
+[data-search-results] { display: flex; flex-direction: column; gap: 8px; }
+.muted { color: var(--tx3); font-style: italic; }
+
+/* buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 4px;
+  padding: 8px 16px;
+  /* a <button> would otherwise take the UA font instead of the page's */
+  font-family: inherit;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.btn:hover { text-decoration: none; }
+.btn-primary { background: var(--a); border: 1px solid var(--a); color: var(--bg); }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-secondary { background: var(--p1); border: 1px solid var(--bd); color: var(--tx); }
+.btn-secondary:hover { background: var(--p2); }
+.btn-quiet { background: transparent; border: 1px solid transparent; color: var(--a); padding: 8px; }
+.btn-quiet:hover { background: var(--p2); }
+.btn[aria-disabled="true"] { color: var(--tx3); cursor: not-allowed; }

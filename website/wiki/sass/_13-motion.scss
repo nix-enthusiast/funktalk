@@ -1,0 +1,15 @@
+// _13-motion.scss — honour prefers-reduced-motion.
+// Imported by site.scss; order matters (see that file).
+/* ── reduced motion ─────────────────────────────────────────────────────
+   The fades and slides here are all decorative. They are collapsed rather
+   than removed, because two of them fade *out* before their element is
+   removed and the handler still has to fire. Scroll-linked JS ("back to
+   top") checks the same query in js/site.js. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

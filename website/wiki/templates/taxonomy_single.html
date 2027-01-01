@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ term.name }} · {{ config.title }}{% endblock %}
+
+{% block main %}
+  <h1>{{ term.name }}</h1>
+  <article>
+    <p>{{ term.pages | length }} {% if term.pages | length == 1 %}entry is{% else %}entries are{% endif %}
+    filed under this topic.</p>
+  </article>
+  <div class="entry-index">
+    {% for p in term.pages %}
+      <a href="{{ p.permalink }}">{{ p.title }}</a>
+    {% endfor %}
+  </div>
+{% endblock %}

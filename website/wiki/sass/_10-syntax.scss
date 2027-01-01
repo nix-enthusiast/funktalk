@@ -1,0 +1,26 @@
+// _10-syntax.scss — Giallo highlighting — classes Zola generates, not ours.
+// Imported by site.scss; order matters (see that file).
+/* ── Giallo (Zola's highlighter) ───────────────────────────────────────── */
+
+.giallo-l { display: inline-block; min-height: 1lh; width: 100%; }
+.giallo-ln {
+  display: inline-block;
+  user-select: none;
+  margin-right: 0.4em;
+  padding: 0.4em;
+  min-width: 3ch;
+  text-align: right;
+  opacity: 0.8;
+}
+pre.giallo {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--bd);
+  border-radius: 4px;
+  overflow-x: auto;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+/* once decorated the header bar owns the top edge */
+.block > pre.giallo { margin: 0; border-radius: 0 0 4px 4px; }

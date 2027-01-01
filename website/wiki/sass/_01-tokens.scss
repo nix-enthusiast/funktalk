@@ -1,0 +1,70 @@
+// _01-tokens.scss — theme tokens (light/dark), reset, link colours, keyframes.
+// Imported by site.scss; order matters (see that file).
+/* site.css — the prototype's inline styles, ported. Tokens are set on
+   :root by js/site.js (light/dark + accent), so nothing here hardcodes a
+   colour. Print rules stay out of this file: Zola's output is a normal
+   document and the browser paginates it. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* Overlays declare display (flex/absolute layers), which outranks the UA
+   [hidden] rule — without this they paint on every page. */
+[hidden] { display: none !important; }
+
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--tx);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 15.5px;
+  line-height: 1.68;
+  -webkit-font-smoothing: antialiased;
+  text-wrap: pretty;
+}
+
+a { color: var(--a); text-decoration: none; }
+a:hover { text-decoration: underline; }
+::selection { background: var(--accbg); }
+
+.scr::-webkit-scrollbar, .entries::-webkit-scrollbar, .toc::-webkit-scrollbar { width: 8px; }
+.scr::-webkit-scrollbar-thumb, .entries::-webkit-scrollbar-thumb, .toc::-webkit-scrollbar-thumb { background: var(--bd); border-radius: 8px; }
+.scr::-webkit-scrollbar-track { background: transparent; }
+
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
+@keyframes slidein { from { transform: translateX(-16px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+/* ligatures only form when nothing upstream transforms or spaces the text:
+   an inherited text-transform is enough to break a two-word icon name. The
+   set itself is subset in base.html — add a new name there too. */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  text-transform: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: nowrap;
+  direction: ltr;
+  font-variant-ligatures: normal;
+  font-feature-settings: 'liga';
+}
+
+/* ── layering scale ────────────────────────────────────────────────────────
+   One place for every stacking decision. Sticky/fixed ancestors create
+   stacking contexts, so a child's z-index is only meaningful inside its
+   own layer — that is why the rails carry one at all.
+
+     30   .entries / .toc   sticky rails (above article content)
+     40   .site-header      sticky header
+     60   entry flyouts     opened from the rails
+     65   .rail-pop         floating entries box (collapsed rail)
+     70   .pop              header popovers: menu, appearance, language
+     90   .hovercard        link preview cards, .spotlight search
+    120   .lightbox         image zoom, above everything
+    130   flyouts inside .rail-pop / .drawer (must clear their own host)
+
+   Anything in the article that needs a z-index should stay unset: content
+   sits below 30 by design, so a positive value there paints over the rails.
+   ─────────────────────────────────────────────────────────────────────── */

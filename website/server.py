@@ -119,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition("?")
         name = "index.html" if path == "/" else path[1:]
-        if name in ("index.html", "style.css", "page.js", "vm.js"):
+        if name in ("index.html", "style.css", "console.css", "page.js", "vm.js"):
             self.reply(200, TYPES[pathlib.Path(name).suffix], (HERE / name).read_bytes())
         elif name == LOGO.name and LOGO.exists():
             self.reply(200, "image/svg+xml", LOGO.read_bytes())

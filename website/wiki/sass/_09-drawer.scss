@@ -1,0 +1,127 @@
+// _09-drawer.scss — narrow-screen drawer and the search spotlight.
+// Imported by site.scss; order matters (see that file).
+/* ── drawer + spotlight (narrow screens) ──────────────────────────────── */
+
+.drawer { position: fixed; inset: 0; z-index: 60; animation: fadein 0.14s ease-out; }
+.drawer-scrim { position: absolute; inset: 0; background: rgba(20, 21, 23, 0.32); }
+.drawer-panel {
+  --nav-row: 28px; /* the drawer's row pitch; rows are flush so this IS the rhythm */
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 300px;
+  max-width: 84vw;
+  overflow-y: auto;
+  padding: 18px 20px 40px;
+  background: var(--bg);
+  border-right: 1px solid var(--bd);
+  box-shadow: 0 0 40px var(--sh);
+  animation: slidein 0.16s ease-out;
+}
+.drawer-panel .aside-head { margin-bottom: 10px; }
+.drawer-panel .aside-head button { border: 0; background: transparent; padding: 2px; color: var(--tx3); }
+.drawer-link { display: block; padding: 6px 8px; margin: 0 -8px; font-size: 15px; border-radius: 3px; }
+.drawer-link:hover { background: var(--p2); text-decoration: none; }
+.drawer-panel .entry-children { display: block; position: static; width: auto; margin: 0 0 0 12px; padding: 0; border: 0; box-shadow: none; }
+
+/* The drawer stacks the main menu and the entry tree in one column, so the two
+   lists have to share one left edge and one pitch — in the rails they never
+   meet. `.entry` carries a 2px transparent border for the current-item marker
+   and a -10px pull; `.drawer-link` carries neither, which left the menu and
+   the entries 2px out of line. */
+.drawer-panel .drawer-link {
+  display: flex;
+  align-items: center;
+  margin: 0 -10px;
+  padding-left: 10px;
+  border-left: 2px solid transparent;
+  border-radius: 3px;
+  /* _11-collapse's shared `.pop a, .docked-menu a, .drawer-link` pitch lands
+     after the 44px touch rule in _08 and resets its padding, so the height and
+     centring are restated here, where the two-class selector outranks both.
+
+     A 15px label in a 44px row reads as a loose list, so the pitch is 28px
+     and the rows are flush (no margins, no gaps): the column is one 28px
+     rhythm rather than boxes with further spacing between them. Below the
+     44px touch floor on purpose — the drawer is a dense list of short labels
+     and the reader asked for the tighter setting. The numbers themselves are
+     set once, below, for the menu and the entries together. */
+}
+.drawer-panel .entry { margin-left: -10px; }
+/* The entries keep `.entry`'s own 4px vertical padding and 1.4 leading from
+   _04-layout, so they stood ~4px taller than the main-menu rows sitting right
+   above them in the same column. Same pitch for both lists: the height comes
+   from --nav-row, not from padding. */
+.drawer-panel .drawer-link,
+.drawer-panel .entry {
+  box-sizing: border-box;
+  min-height: var(--nav-row, 28px);
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  line-height: 1.2;
+  border-radius: 3px;
+}
+/* Rows are flush, so a second section head butts straight against the last
+   link of the section before it. Only the heads after the first need the
+   separation — the first sits against the panel's own padding. */
+.drawer-panel .aside-head:not(:first-child) { margin-top: 22px; }
+/* the group pitch is set in _11-collapse, which owns .entry-group */
+body.drawer-open { overflow: hidden; }
+
+.spotlight { position: fixed; inset: 0; z-index: 90; }
+.spotlight-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 13, 15, 0.42);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.spotlight-panel {
+  position: absolute;
+  top: 14vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 92vw;
+  max-width: 560px;
+  background: var(--bg);
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  animation: fadein 0.12s ease-out;
+}
+.spotlight-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--bd);
+}
+.spotlight-field span.material-symbols-outlined { font-size: 22px; color: var(--tx3); }
+.spotlight-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 17px;
+  color: var(--tx);
+}
+.spotlight-field button { border: 0; background: transparent; color: var(--tx3); cursor: pointer; padding: 2px; }
+.spotlight-results { max-height: 56vh; overflow-y: auto; padding: 8px 10px 14px; }
+.spotlight-results a { display: block; padding: 9px 10px; border-radius: 5px; font-size: 16px; }
+.spotlight-results a:hover { background: var(--p2); text-decoration: none; }
+.spotlight-results em {
+  display: block;
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--tx3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spotlight-results .muted { padding: 18px 10px; font-size: 15px; }

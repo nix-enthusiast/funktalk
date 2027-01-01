@@ -1,0 +1,143 @@
+// _04-layout.scss — page frame: the two rails, entries tree, page TOC.
+// Imported by site.scss; order matters (see that file).
+/* ── layout ────────────────────────────────────────────────────────────── */
+
+.layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 34px;
+  padding: 26px 26px 90px;
+}
+main { flex: 1; min-width: 0; }
+
+.entries, .toc {
+  flex-shrink: 0;
+  position: sticky;
+  top: 74px;
+  max-height: calc(100vh - 100px);
+  /* dvh follows a mobile browser's collapsing toolbar; the vh line above is
+     the fallback for engines that do not know it */
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  /* horizontal overflow was painting a second scrollbar over the rail */
+  overflow-x: hidden;
+  /* a rail scrolled to its end must not hand the scroll to the page */
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  /* position: sticky creates a stacking context, so the rail's flyouts are
+     confined to this layer. Without a z-index above main's content, anything
+     later in the DOM (lists, MathJax, video, SVG) paints over them. */
+  z-index: 30;
+}
+.entries { width: 236px; padding-right: 6px; }
+.toc { width: 244px; padding-left: 4px; }
+body.entries-hidden .entries, body.toc-hidden .toc { display: none; }
+/* a docked menu lives inside the entries rail, so hiding the rail would take
+   the menu with it: keep the rail and hide only its own head and list */
+body.entries-hidden.menu-docked .entries { display: block; }
+body.entries-hidden.menu-docked .entries > .aside-head,
+body.entries-hidden.menu-docked .entries > nav { display: none; }
+
+.aside-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--bd);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tx2);
+}
+.aside-head button {
+  margin-left: auto;
+  border: 1px solid var(--bd);
+  border-radius: 3px;
+  padding: 1px 7px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--tx2);
+  background: var(--p1);
+  cursor: pointer;
+}
+.aside-head button:hover { background: var(--p2); color: var(--tx); }
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 10px;
+  margin-left: -10px;
+  padding-left: calc(10px + var(--depth, 0) * 14px);
+  font-size: 14px;
+  line-height: 1.4;
+  border-left: 2px solid transparent;
+  border-radius: 0 3px 3px 0;
+}
+.entry:hover { background: var(--p2); text-decoration: none; }
+.entry.is-current {
+  color: var(--tx);
+  font-weight: 600;
+  border-left-color: var(--a);
+  background: var(--p2);
+}
+/* nested entries: a hover flyout, like the prototype */
+.entry-parent { position: relative; }
+.entry-children {
+  display: none;
+  position: absolute;
+  top: -8px;
+  left: 100%;
+  z-index: 65;
+  width: 240px;
+  margin-left: 6px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--bd);
+  border-radius: 4px;
+  box-shadow: 0 12px 28px var(--sh);
+  animation: fadein 0.1s ease-out;
+}
+/* js/nav.js lifts the flyout out of the scrolling rail */
+.entry-children.is-float {
+  display: block;
+  position: fixed;
+  z-index: 60;
+  /* js/nav.js sets left/top exactly; the base rule's margin would shift it */
+  margin-left: 0;
+  margin-top: 0;
+  animation: fadein 0.13s ease-out;
+}
+.entry-children.is-float.is-closing { animation: fadeout 0.15s ease-in forwards; }
+.entry-parent:hover > .entry-children,
+.entry-children:hover { display: block; }
+.entry-children .entry { margin-left: 0; padding-left: 8px; border-left: 0; }
+.entry .material-symbols-outlined {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--tx3);
+}
+
+.toc nav { display: flex; flex-direction: column; gap: 1px; }
+.toc nav a {
+  font-size: 13.5px;
+  line-height: 1.4;
+  padding: 5px 8px;
+  border-left: 2px solid transparent;
+  color: var(--tx2);
+}
+.toc nav a.is-sub { padding-left: 20px; }
+.toc nav a:hover { background: var(--p2); color: var(--tx); text-decoration: none; }
+.toc nav a.is-active {
+  border-left-color: var(--a);
+  background: var(--p1);
+  color: var(--tx);
+  font-weight: 600;
+}

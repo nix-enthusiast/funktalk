@@ -1,0 +1,14 @@
+{# Page TOC straight from Zola's own page.toc — PAGE_SECTIONS is gone. #}
+{% component page_toc(toc) %}
+<aside class="toc" data-toc>
+  <div class="aside-head"><span>On this page</span><button type="button" data-toc-hide>hide</button></div>
+  <nav>
+    {% for h in toc %}
+      <a href="#{{ h.id }}" data-sec="{{ h.id }}">{{ h.title }}</a>
+      {% for c in h.children %}
+        <a href="#{{ c.id }}" data-sec="{{ c.id }}" class="is-sub">{{ c.title }}</a>
+      {% endfor %}
+    {% endfor %}
+  </nav>
+</aside>
+{% endcomponent page_toc %}

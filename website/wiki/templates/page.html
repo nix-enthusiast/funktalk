@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page.title }} · {{ config.title }}{% endblock %}
+
+{% block entries %}
+  {% if page.extra.entries | default(value=true) %}
+    {#- the portal is the ancestor directly under portals/, not the nearest
+        one: the last ancestor is a nested entry's own subsection -#}
+    {%- set_global portalpath = page.ancestors | last -%}
+    {%- set_global portalfound = false -%}
+    {%- for a in page.ancestors -%}
+      {%- if not portalfound and a is starting_with(pat="portals/") and a != "portals/_index.md" -%}
+        {%- set_global portalpath = a -%}
+        {%- set_global portalfound = true -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {% set portal = get_section(path=portalpath, lang=lang) %}
+    {{ <entries_aside section={portal} current={page.permalink} /> }}
+  {% endif %}
+{% endblock %}
+
+{% block main %}
+  <h1>{{ page.title }}</h1>
+  {% if page.taxonomies.topics %}
+    <div class="byline">
+      {% for t in page.taxonomies.topics %}<a href="{{ get_taxonomy_url(kind='topics', term=t, lang=lang) }}">{{ t }}</a>{% endfor %}
+    </div>
+  {% endif %}
+  <article>{{ page.content | safe }}</article>
+  {% if page.lower or page.higher %}
+    <nav class="steps">
+      {% if page.lower %}<a href="{{ page.lower.permalink }}"><small>Before</small>{{ page.lower.title }}</a>{% endif %}
+      {% if page.higher %}<a class="next" href="{{ page.higher.permalink }}"><small>Next</small>{{ page.higher.title }}</a>{% endif %}
+    </nav>
+  {% endif %}
+  <div class="page-foot">
+    <span>FunkTalk is <a href="{{ config.extra.repository }}">free software</a>, under the BSD license.</span>
+    <button type="button" data-top><span class="material-symbols-outlined">arrow_upward</span>Top of page</button>
+  </div>
+{% endblock %}
+
+{% block toc %}
+  {% if page.toc and page.extra.toc | default(value=true) %}{{ <page_toc toc={page.toc} /> }}{% endif %}
+{% endblock %}

@@ -1,0 +1,114 @@
+// _05-article.scss — prose: headings, tables, byline, footer.
+// Imported by site.scss; order matters (see that file).
+/* ── article ───────────────────────────────────────────────────────────── */
+
+/* Headings scale continuously between the two width steps instead of
+   snapping at 820px: the clamp lines pass through exactly the old values
+   (h1 40 -> 32, h2 28 -> 24), so nothing moves at either endpoint. */
+h1 {
+  font-family: 'Source Serif 4', Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(28px, 2.22vw + 13.8px, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  margin: 0 0 6px;
+}
+h2 {
+  font-family: 'Source Serif 4', Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(21px, 1.11vw + 14.9px, 28px);
+  line-height: 1.2;
+  margin: 34px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--bd);
+}
+h3 {
+  font-family: 'Source Serif 4', Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(18px, 0.55vw + 15.5px, 20px);
+  margin: 26px 0 8px;
+}
+/* long identifiers, paths and URLs are common here and would otherwise
+   push a narrow column sideways */
+article { overflow-wrap: break-word; }
+article p { margin: 0 0 16px; }
+article > p:first-child { font-size: 16.5px; margin-top: 22px; }
+article ul, article ol { margin: 0 0 18px; padding-left: 22px; }
+article li { margin-bottom: 6px; }
+article li:last-child { margin-bottom: 0; }
+
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: baseline;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--bd);
+  font-size: 13px;
+  color: var(--tx3);
+}
+
+blockquote {
+  margin: 0 0 18px;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--bd);
+  color: var(--tx2);
+  font-family: 'Source Serif 4', Georgia, serif;
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+code, kbd, samp {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 13.5px;
+}
+:not(pre) > code {
+  background: var(--p2);
+  border: 1px solid var(--bd);
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+
+/* js/table.js wraps every article table in this, so a wide table scrolls
+   inside its own box instead of widening the page on a phone */
+.scroll-x { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; margin: 0 0 18px; }
+.scroll-x > table { margin: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 0 0 18px; }
+th, td { padding: 8px 12px; border: 1px solid var(--bd); text-align: left; }
+th {
+  background: var(--p1);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tx2);
+}
+
+mjx-container[jax="CHTML"][display="true"] { margin: 18px 0; }
+
+.page-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 26px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--bd);
+  font-size: 13px;
+  color: var(--tx3);
+}
+.page-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  border: 1px solid var(--bd);
+  border-radius: 3px;
+  padding: 4px 11px;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--tx2);
+  background: var(--p1);
+  cursor: pointer;
+}
+.page-foot button:hover { background: var(--p2); color: var(--tx); }
+.page-foot button .material-symbols-outlined { font-size: 15px; }

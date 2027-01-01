@@ -1,0 +1,29 @@
+{# Entry sidebar: the current portal's tree. Replaces the prototype's PORTALS
+   array — the tree IS the content directory. #}
+{% component entry_tree(section, current, depth=0) %}
+  {# pages may carry extra.group; a heading is emitted when it changes #}
+  {%- set_global lastgroup = "" -%}
+  {% for p in section.pages %}
+    {%- set grp = p.extra.group | default(value="") -%}
+    {%- if grp and grp != lastgroup %}<div class="entry-group">{{ grp }}</div>{% set_global lastgroup = grp %}{% endif -%}
+    <a href="{{ p.permalink }}" class="entry{% if p.permalink == current %} is-current{% endif %}" style="--depth:{{ depth }}">{{ p.title }}</a>
+  {% endfor %}
+  {% for path in section.subsections %}
+    {% set sub = get_section(path=path, lang=section.lang) %}
+    <div class="entry-parent">
+      <a href="{{ sub.permalink }}" class="entry{% if sub.permalink == current %} is-current{% endif %}" style="--depth:{{ depth }}">
+        {{ sub.title }}<span class="material-symbols-outlined">chevron_right</span>
+      </a>
+      <div class="entry-children">
+        {{ <entry_tree section={sub} current={current} depth={depth + 1} /> }}
+      </div>
+    </div>
+  {% endfor %}
+{% endcomponent entry_tree %}
+
+{% component entries_aside(section, current) %}
+<aside class="entries" data-entries>
+  <div class="aside-head"><span>Entries</span><button type="button" data-entries-hide>hide</button></div>
+  <nav>{{ <entry_tree section={section} current={current} /> }}</nav>
+</aside>
+{% endcomponent entries_aside %}

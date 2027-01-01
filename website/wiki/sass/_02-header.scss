@@ -1,0 +1,93 @@
+// _02-header.scss — site header: brand, search field, settings trigger.
+// Imported by site.scss; order matters (see that file).
+/* ── header ────────────────────────────────────────────────────────────── */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 26px;
+  background: var(--hdr);
+  /* No backdrop-filter here: a blurred *sticky* element re-composites the
+     whole strip on every scroll frame, which is what made slow scrolling
+     stutter. --hdr is 94% opaque, so the blur was invisible anyway.
+     The overlay scrims keep their blur — they don't scroll. */
+  border-bottom: 1px solid var(--bd);
+}
+
+.brand { display: flex; align-items: center; gap: 10px; width: 236px; flex-shrink: 1; position: relative; }
+.wordmark { font-size: 20px; font-weight: 700; letter-spacing: -0.015em; }
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tx);
+  cursor: pointer;
+}
+.icon-btn:hover { background: var(--p2); }
+
+.search {
+  order: 2;
+  flex: 1;
+  /* relative: the spotlight anchor and the field's focus ring both need it */
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  --field: 520px;
+}
+.search > * { flex-shrink: 0; }
+.search span.material-symbols-outlined { display: none; }
+.search input,
+.search kbd,
+.search button,
+.search span {
+  height: 34px;
+}
+.search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: var(--field);
+  border: 1px solid var(--bd);
+  border-right: 0;
+  border-radius: 3px 0 0 3px;
+  padding: 0 10px 0 34px;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--tx);
+  background: var(--bg)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23888'%3E%3Cpath d='M10 2a8 8 0 015.9 13.4l6 6-1.5 1.5-6-6A8 8 0 1110 2zm0 2a6 6 0 100 12 6 6 0 000-12z'/%3E%3C/svg%3E")
+    no-repeat 10px 50% / 16px;
+}
+.search input:focus { outline: none; border-color: var(--a); }
+/* the field has no right border of its own (it butts against the button), so
+   the accent has to carry onto the button's left edge to close the outline */
+.search input:focus ~ button { border-left-color: var(--a); }
+.search button {
+  border: 1px solid var(--bd);
+  border-radius: 0 3px 3px 0;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--tx);
+  background: var(--p1);
+  cursor: pointer;
+}
+.search button:hover { background: var(--p2); }
+
+/* flex, or align-items below has nothing to act on and the button sits on
+   the block's text baseline instead of the row's centre line */
+.settings { order: 3; flex-shrink: 0; position: relative; display: flex; align-items: center; }

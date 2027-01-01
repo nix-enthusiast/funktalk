@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}{{ section.title }} · {{ config.title }}{% endblock %}
+
+{% block entries %}
+  {% if section.extra.entries | default(value=true) %}
+    {#- a nested section (an entry that is itself a parent) must still show its
+        whole portal, so resolve the ancestor directly under portals/ -#}
+    {%- set_global portalpath = "" -%}
+    {%- set_global portalfound = false -%}
+    {%- for a in section.ancestors -%}
+      {%- if not portalfound and a is starting_with(pat="portals/") and a != "portals/_index.md" -%}
+        {%- set_global portalpath = a -%}
+        {%- set_global portalfound = true -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {%- if portalfound -%}
+      {% set portal = get_section(path=portalpath, lang=lang) %}
+      {{ <entries_aside section={portal} current={section.permalink} /> }}
+    {%- else -%}
+      {{ <entries_aside section={section} current={section.permalink} /> }}
+    {%- endif -%}
+  {% endif %}
+{% endblock %}
+
+{% block main %}
+  <h1>{{ section.title }}</h1>
+  <article>{{ section.content | safe }}</article>
+  {%- set idx = "portals/_index.md" -%}
+  {% if section.relative_path is ending_with(pat=idx) %}
+    {# the portals index lists its portals as cards, like the prototype #}
+    <div class="portal-cards">
+      {% for path in section.subsections %}
+        {% set sub = get_section(path=path, lang=section.lang) %}
+        <a class="card" href="{{ sub.permalink }}">
+          <span class="card-title">{{ sub.title }}</span>
+          <span class="card-sub">{{ sub.description }}</span>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <h2>Entries</h2>
+    <div class="entry-index">
+      {% for p in section.pages %}<a href="{{ p.permalink }}">{{ p.title }}</a>{% endfor %}
+      {% for path in section.subsections %}
+        {% set sub = get_section(path=path, lang=section.lang) %}
+        <a href="{{ sub.permalink }}">{{ sub.title }}</a>
+        {% for p in sub.pages %}<a class="is-sub" href="{{ p.permalink }}">{{ p.title }}</a>{% endfor %}
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}

@@ -17,7 +17,8 @@ the [README](../README.md) and the [language](language.md).
       prebuilt/ the VM and the tiny image that everybody uses
     vmmaker/    changing the VM's own source, see its README
     ide/        runs Smalltalk images that have windows, on the same VM
-    website/    the console page, its server, and the version for GitHub Pages
+    website/    the console, a server for it, and the whole website for GitHub Pages
+      wiki/     how the pages look, for Zola. Their texts come from docs/
     nix/  docs/  examples/  tests/
 
 ## Getting started
@@ -143,14 +144,20 @@ Tests: `tests/commands/disco.py` and `tests/compiler/programs.py`.
 - Browsers only share memory between threads on https and localhost. On plain http
   `sleep` and `input` wait for a request to the server instead.
 - `python3 website/static.py folder` writes the site for hosts without Python, such as
-  GitHub Pages. There the compiler runs in the browser as well, in Pyodide, which
-  comes from a CDN. `sw.js` adds the headers for shared memory.
+  GitHub Pages, with the console in `try/`. There the compiler runs in the browser as
+  well, in Pyodide, which comes from a CDN. `sw.js` adds the headers for shared memory.
   `.github/workflows/pages.yml` publishes it on every push.
+- `website/wiki.py` makes the pages around it: each part of `docs/` that begins with `##`
+  becomes a page. So change the texts there. It needs [Zola](https://www.getzola.org)
+  0.23.6 or newer, which `nix develop` has. A program in the tour with its output gets a Run button.
+- To look at it: `python3 website/static.py site --url http://localhost:8000 --no-squeak`,
+  then `python3 -m http.server -d site`.
+- `website/wiki/AUTHORING.md` shows the blocks that a page can have, such as callouts.
 - The session is a Smalltalk image. An input is compiled into it, the VM runs it and
   saves itself, and the next input continues from there: variables, classes and
   background processes included. A program that is stopped or crashes changes nothing.
 - `website/llms.txt` tells language models how to write FunkTalk. Keep its rules true.
 - Every `website/examples/*.funk` is a button. `16-word-count.funk` would be "Word count".
-- `disco build --session` makes an image for **Import image**.
-  **Export image** saves the session as one, but not the files a program wrote.
+- `disco build --session` makes an image for **Import**.
+  **Export** saves the session as one, but not the files a program wrote.
 - `tests/run.py sessions` tests all of this without a browser.

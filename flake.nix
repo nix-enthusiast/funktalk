@@ -113,6 +113,7 @@
         pkgs.git
         pkgs.python3
         pkgs.wasmtime
+        pkgs.zola # the pages of the website
       ];
       shellHook = ''
         PATH=$(git rev-parse --show-toplevel 2>/dev/null || pwd)/bin:$PATH

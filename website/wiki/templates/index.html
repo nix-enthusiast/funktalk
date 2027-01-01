@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block main %}
+  <section class="hero">
+    <div>
+      <h1>{{ config.title }}</h1>
+      <p>{{ section.extra.lead }}</p>
+      <a class="btn btn-primary" href="{{ get_url(path='try/') }}">Try it here</a>
+      <a class="btn btn-secondary" href="{{ get_url(path='@/portals/tour/_index.md') }}">Take the tour</a>
+    </div>
+    <figure>
+      <img src="{{ get_url(path='assets/disco.webp') }}" width="1400" height="1120" alt="A mirror ball lies in a pond between water lilies, and the sky is in its mirrors.">
+      <figcaption>Photo by <a href="https://unsplash.com/photos/tm3opN8Azi4">Peyman Shojaei</a></figcaption>
+    </figure>
+  </section>
+  <article>{{ section.content | safe }}</article>
+  <div class="portal-cards">
+    {% set portals = get_section(path="portals/_index.md") %}
+    {% for path in portals.subsections %}
+      {% set p = get_section(path=path) %}
+      <a class="card" href="{{ p.permalink }}">
+        <span class="card-title">{{ p.title }}</span>
+        <span class="card-sub">{{ p.description }}</span>
+      </a>
+    {% endfor %}
+  </div>
+{% endblock %}

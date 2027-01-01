@@ -1,0 +1,53 @@
+{# Hover-card data for every internal link target. js/site.js reads this and
+   answers pageMeta(href); a page without extra.summary simply gets no card.
+   Rows are written straight out with a comma flag — Tera 2 has no `concat`
+   filter, so nothing can be accumulated into a list. #}
+<script type="application/json" id="page-meta">
+{
+{%- set_global sep = "" -%}
+
+{%- set portals = get_section(path="portals/_index.md", lang=lang, allow_missing=true) -%}
+{%- if portals -%}
+  {%- for ppath in portals.subsections -%}
+    {%- set portal = get_section(path=ppath, lang=portals.lang) -%}
+
+    {%- if portal.description -%}
+      {{ sep | safe }}{{ portal.permalink | json_encode | safe }}: {"title": {{ portal.title | json_encode | safe }}, "trail": "Portal", "summary": {{ portal.description | json_encode | safe }}, "image": {{ portal.extra.preview_card_image | default(value="") | json_encode | safe }}}
+      {%- set_global sep = ",\n  " -%}
+    {%- endif -%}
+
+    {%- for p in portal.pages -%}
+      {%- if p.extra.summary -%}
+        {{ sep | safe }}{{ p.permalink | json_encode | safe }}: {"title": {{ p.title | json_encode | safe }}, "trail": {{ portal.title | json_encode | safe }}, "summary": {{ p.extra.summary | json_encode | safe }}, "image": {{ p.extra.preview_card_image | default(value="") | json_encode | safe }}}
+        {%- set_global sep = ",\n  " -%}
+      {%- endif -%}
+    {%- endfor -%}
+
+    {%- for spath in portal.subsections -%}
+      {%- set sub = get_section(path=spath, lang=portals.lang) -%}
+
+      {%- if sub.extra.summary -%}
+        {{ sep | safe }}{{ sub.permalink | json_encode | safe }}: {"title": {{ sub.title | json_encode | safe }}, "trail": {{ portal.title | json_encode | safe }}, "summary": {{ sub.extra.summary | json_encode | safe }}, "image": {{ sub.extra.preview_card_image | default(value="") | json_encode | safe }}}
+        {%- set_global sep = ",\n  " -%}
+      {%- endif -%}
+
+      {%- for p in sub.pages -%}
+        {%- if p.extra.summary -%}
+          {%- set trail = portal.title ~ " › " ~ sub.title -%}
+          {{ sep | safe }}{{ p.permalink | json_encode | safe }}: {"title": {{ p.title | json_encode | safe }}, "trail": {{ trail | json_encode | safe }}, "summary": {{ p.extra.summary | json_encode | safe }}, "image": {{ p.extra.preview_card_image | default(value="") | json_encode | safe }}}
+          {%- set_global sep = ",\n  " -%}
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endfor -%}
+  {%- endfor -%}
+{%- endif -%}
+
+{%- for item in config.extra.menu -%}
+  {%- set pg = get_page(path=item.path, lang=lang, allow_missing=true) -%}
+  {%- if pg and pg.extra.summary -%}
+    {{ sep | safe }}{{ pg.permalink | json_encode | safe }}: {"title": {{ pg.title | json_encode | safe }}, "trail": "Page", "summary": {{ pg.extra.summary | json_encode | safe }}, "image": {{ pg.extra.preview_card_image | default(value="") | json_encode | safe }}}
+    {%- set_global sep = ",\n  " -%}
+  {%- endif -%}
+{%- endfor -%}
+}
+</script>

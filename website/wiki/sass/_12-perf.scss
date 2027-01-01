@@ -1,0 +1,22 @@
+// _12-perf.scss — content-visibility and paint containment.
+// Imported by site.scss; order matters (see that file).
+/* ── scroll cost ───────────────────────────────────────────────────────────
+   Heavy blocks skip rendering while off-screen. contain-intrinsic-size keeps
+   the scrollbar honest so the page does not jump as they enter view.
+   Only applied to blocks that own no floating UI (no flyouts inside), and
+   never to a scroll container: a skipped subtree has no measurable width, so
+   .scroll-x would size itself from contain-intrinsic-size instead. */
+figure.block,
+.block:has(> .block-body > [data-graph]),
+.block:has(> .block-body > [data-chart-target]) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+/* MathJax display blocks are numerous and expensive to lay out */
+mjx-container[display="true"] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+}
+/* the masked callout is composited: keep it on its own layer so scrolling
+   does not repaint the mask each frame */
+[data-float-mask] { will-change: mask-image; }

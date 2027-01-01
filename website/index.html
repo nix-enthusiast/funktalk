@@ -6,6 +6,7 @@
 <title>FunkTalk</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="console.css">
 <script type="module" src="page.js"></script>
 </head>
 <body>
@@ -20,14 +21,17 @@
 </a>
 <main>
   <h1>Try FunkTalk</h1>
+  <!-- console: wiki.py puts this part into the page try/ -->
   <div id="workspace">
-    <section id="terminal" aria-label="Terminal">
+    <nav id="examples" aria-label="Examples"><h2>Examples</h2><div id="buttons"></div></nav>
+    <section id="terminal" aria-label="Console">
       <div id="tools">
+        <span id="title">Console</span>
         <button id="stop" hidden>Stop</button>
-        <button id="import">Import image</button>
-        <button id="export">Export image</button>
-        <button id="reset">Reset image</button>
-        <button id="clear">Clear screen</button>
+        <button id="clear" title="Empty the screen. What you have defined stays.">Clear</button>
+        <button id="reset" title="Start again with a new image">Reset</button>
+        <button id="import" title="Go on with an image from a file">Import</button>
+        <button id="export" title="Save everything you have defined as an image">Export</button>
         <input id="file" type="file" hidden>
       </div>
       <div id="screen" role="log" tabindex="0" aria-label="Output"></div>
@@ -37,8 +41,8 @@
           aria-label="Program" placeholder="Enter runs, Shift+Enter adds a line, ↑ previous, ↓ next"></textarea>
       </label>
     </section>
-    <nav id="examples" aria-label="Examples"><h2>Examples</h2><div id="buttons"></div></nav>
   </div>
+  <!-- end of console -->
 
   <button id="squeak" title="A Smalltalk with windows, on the same VM. Your browser downloads it once and keeps it.">Run Squeak</button>
   <button id="guide-button" aria-expanded="false" aria-controls="guide">How to use FunkTalk</button>
@@ -176,10 +180,10 @@ help(std.math)
 help("some text")</pre>
 
     <h2>Your own image</h2>
-    <p>Build a <code>disco</code> project as an image, then load it here with <b>Import image</b>. It runs,
+    <p>Build a <code>disco</code> project as an image, then load it here with <b>Import</b>. It runs,
     and you can go on from there.</p>
     <p><code>disco build --session</code></p>
-    <p><b>Export image</b> saves your session as such a file, with its variables, classes and
+    <p><b>Export</b> saves your session as such a file, with its variables, classes and
     background processes. Someone else can import it and go on where you stopped.</p>
     <p>Programs can do the same: <code>save("my.image")</code> freezes everything that is going
     on into a file, and <code>load("my.image").run()</code> or <code>.open()</code> starts it.</p>

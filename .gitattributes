@@ -2,3 +2,5 @@
 * text=auto eol=lf
 *.image binary
 *.wasm binary
+*.webp binary
+*.woff2 binary

@@ -1,0 +1,25 @@
+// site.scss — the single stylesheet Zola compiles to public/site.css.
+//
+// The parts are Sass partials (leading underscore) so Zola does not emit
+// them separately. Import order IS the cascade: later files legitimately
+// override earlier ones — 08-responsive after 04-layout, and 11-collapse
+// after the base rules. Do not reorder casually.
+//
+// Contents are plain CSS. Sass is used only to concatenate, so no
+// variables, nesting or mixins — colours come from the custom properties
+// in _01-tokens.scss, which theming needs at runtime anyway.
+
+@import '01-tokens';
+@import '02-header';
+@import '03-popovers';
+@import '04-layout';
+@import '05-article';
+@import '06-blocks';
+@import '07-overlays';
+@import '08-responsive';
+@import '09-drawer';
+@import '10-syntax';
+@import '11-collapse';
+@import '12-perf';
+@import '13-motion';
+@import '14-home';

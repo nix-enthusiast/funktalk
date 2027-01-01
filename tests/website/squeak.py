@@ -140,7 +140,7 @@ with tempfile.TemporaryDirectory() as d:
 sys.path.insert(0, str(ROOT / "website"))
 import server as website
 with tempfile.TemporaryDirectory() as d:
-    subprocess.run([sys.executable, ROOT / "website/static.py", d, "--no-squeak"], check=True, capture_output=True)
+    subprocess.run([sys.executable, ROOT / "website/static.py", d, "--no-squeak", "--console-only"], check=True, capture_output=True)
     files = {p.name: p.read_bytes() for p in pathlib.Path(d, "squeak").iterdir()}
     texts = {n: pathlib.Path(d, n).read_bytes() for n in ("llms.txt", "llms-full.txt", "docs/tutorial.md", "docs/language.md")}
     # The compiler that the browser gets, with nothing around it but what is in its zip.

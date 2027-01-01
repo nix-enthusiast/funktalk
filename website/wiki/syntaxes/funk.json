@@ -1,0 +1,20 @@
+{
+  "name": "funk", "scopeName": "source.funk", "fileTypes": ["funk"],
+  "patterns": [{ "include": "#all" }],
+  "repository": {
+    "all": { "patterns": [
+      { "name": "comment.line.number-sign.funk", "match": "(?:^|(?<=\\s))#.*$" },
+      { "name": "constant.other.symbol.funk", "match": "@\"(?:[^\"\\\\]|\\\\.)*\"|@[A-Za-z_]\\w*" },
+      { "name": "string.quoted.double.funk", "begin": "\"", "end": "\"",
+        "patterns": [{ "name": "constant.character.escape.funk", "match": "\\\\." }] },
+      { "name": "constant.numeric.funk", "match": "\\b\\d[\\w]*(?:\\.\\d+(?:e[+-]?\\d+)?)?" },
+      { "name": "constant.language.funk", "match": "(?<![.\\w])(?:true|false|nil)\\b" },
+      { "name": "variable.language.funk", "match": "(?<![.\\w])(?:self|Self|super)\\b" },
+      { "name": "keyword.control.funk", "match": "(?<![.\\w])(?:and|or|xor|not|is|in|return|class|include)\\b" },
+      { "match": "([A-Za-z_]\\w*=?|\\[\\]=?|[-+*/%<>=^]+)(:)(?=\\s*\\{)", "captures": { "1": { "name": "entity.name.function.funk" } } },
+      { "name": "entity.name.type.funk", "match": "\\b[A-Z]\\w*" },
+      { "match": "([a-z_]\\w*)(?=\\()", "captures": { "1": { "name": "support.function.funk" } } },
+      { "name": "keyword.operator.funk", "match": "\\|>|!>|->|<-|&|\\?|!|==|[-+*/%^<>=]=?|\\$|\\.\\." }
+    ] }
+  }
+}

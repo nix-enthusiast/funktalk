@@ -1,0 +1,35 @@
+# The website, for Zola 0.23.6 or newer. website/wiki.py makes the pages out of docs/ and builds it.
+base_url = "https://nix-enthusiast.github.io/funktalk"
+title = "FunkTalk"
+default_language = "en"
+minify_html = true
+compile_sass = true
+generate_feeds = false
+build_search_index = true
+taxonomies = [{ name = "topics", feed = false }]
+
+[markdown]
+insert_anchor_links = "none"
+
+[markdown.highlighting]
+# Classes, so that js/theme.js can choose between light and dark
+style = "class"
+light_theme = "github-light"
+dark_theme = "github-dark"
+extra_grammars = ["syntaxes/funk.json"]
+data_attr_position = "pre"      # js/code-block.js reads them there
+error_on_missing_language = true
+
+[search]
+index_format = "elasticlunr_json"
+
+[extra]
+repository = "https://github.com/nix-enthusiast/funktalk"
+languages = [{ code = "en", name = "English" }]
+menu = [
+  { path = "_index.md", name = "Start" },
+  { path = "try.md", name = "Try it" },
+  { path = "portals/tour/_index.md", name = "The tour" },
+  { path = "portals/language/_index.md", name = "The language" },
+  { path = "portals/inside/_index.md", name = "Inside FunkTalk" },
+]
