@@ -22,6 +22,7 @@ Block subclass: FullBlockClosure [
 ]
 
 CompiledMethod subclass: CompiledBlock [
+    outermost [ ^ self outerCode outermost ]
     outerCode [ ^ self literalAt: self numLiterals ]
     selector [ ^ self outerCode selector ]
     methodClass [ ^ self outerCode methodClass ]

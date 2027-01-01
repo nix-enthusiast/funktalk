@@ -106,6 +106,12 @@ a method that does not exist, `1 + nil`, a condition that is not a Boolean. They
 stop the program with a trace, so a typo cannot hide behind `!> 0`. Where nothing may
 get past, write `!> Bug { ... }` as well, or `!> Exception { ... }` for both.
 
+The trace shows the calls that were running, the latest first, each with its file and line:
+
+    Unhandled Bug: an atom has no bark
+        in Dog.speak (dog.funk:7)
+        in Main (main.funk:3)
+
 In a handler, `e.text` is the message and `e.cause` the error that was being handled
 when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too.
 `{ ... }.ensure({ ... })` always runs its second block.

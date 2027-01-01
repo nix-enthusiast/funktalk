@@ -114,6 +114,7 @@ class Image:
                 titled.append((k.data[3].data.decode(), k))
                 named.setdefault(*titled[-1])           # the library's own come first
         self.symbol_class = named["Symbol"].hash
+        self.sources = {}
         self.symbols = {o.data: o for o in self.objs if o.cls == self.symbol_class}
         gd = next(o for o in self.objs if o.cls == named["SystemDictionary"].hash)
         self.globals_dict = gd
@@ -154,6 +155,15 @@ class Image:
 
     def new(self, name, data, fmt=2):
         return self.add(Obj(self.named[name].hash, fmt, data=data))
+
+    def source_file(self, path, functions):
+        """What a method knows about where it is from. An input at the prompt has no path."""
+        if "SourceFile" not in self.named:          # an image from before
+            return None
+        if (path, functions) not in self.sources:
+            self.sources[path, functions] = self.new("SourceFile", [
+                self.nil if path == "line" else self.literal(path), self.literal(functions)], 1)
+        return self.sources[path, functions]
 
     def symbol(self, s):
         b = s.encode()
@@ -626,6 +636,27 @@ class Var:
 class Label:
     """A place in the bytecode, known when everything has its size."""
 
+class Mark:
+    """The code from here on comes from this line."""
+    size = 0
+    def __init__(self, line):
+        self.line = line
+
+def line_table(marks):
+    """[(where in the code, line)] to bytes: pairs of how much further and how many lines on,
+    the first line, and how many pairs. See CompiledMethod >> lineAt: in exceptions.st."""
+    if not marks:
+        return bytes(4)
+    out, at, line = [], 0, marks[0][1]
+    for pos, now in marks:
+        while pos - at > 255 or abs(now - line) > 127:
+            step, lines = min(pos - at, 255), max(-127, min(127, now - line))
+            out += [step, lines + 128]
+            at, line = at + step, line + lines
+        out += [pos - at, now - line + 128]
+        at, line = pos, now
+    return bytes(out) + struct.pack("<HH", marks[0][1] & 0xffff, len(out) // 2)
+
 class Jump:
     """To a label. when: 'always', True or False."""
     def __init__(self, when, to):
@@ -648,11 +679,12 @@ class Closure:
             250, (self.copied & 7) << 3 | self.params & 7, d & 255]
 
 def assemble(code):
-    """Bytes, labels, jumps and closures to bytes. Short forms where they reach."""
+    """Bytes, labels, jumps and closures to bytes, and where the marks are. Short forms where
+    they reach."""
     while True:
         at, pos = {}, 0
         for x in code:
-            if isinstance(x, Label):
+            if isinstance(x, (Label, Mark)):
                 at[id(x)] = pos
             else:
                 pos += 1 if isinstance(x, int) else x.size
@@ -660,10 +692,10 @@ def assemble(code):
         for x in code:
             if isinstance(x, int):
                 out.append(x)
-            elif not isinstance(x, Label):
+            elif not isinstance(x, (Label, Mark)):
                 d = at[id(x.to)] - len(out) - x.size
                 if not -32768 <= d <= 32767:
-                    return None
+                    return None, []
                 b = x.encode(d)
                 if len(b) > x.size:             # moves what follows, so start again
                     x.size, grown = len(b), True
@@ -671,7 +703,7 @@ def assemble(code):
                     b = [NOP] * (x.size - len(b)) + b
                 out += bytes(b)
         if not grown:
-            return bytes(out)
+            return bytes(out), [(at[id(x)], x.line) for x in code if isinstance(x, Mark)]
 
 class Func:
     """A method or a real (not inlined) block."""
@@ -729,6 +761,7 @@ class MethodCompiler:
             k = k.data[0]
         self.lits, self.keys, self.code = [], [], []
         self.full = FULL_BLOCK in img.classes       # not in images from before
+        self.source = img.source_file(node.path, node.functions) if getattr(node, "path", None) else None
 
     def fail(self, n, msg):
         raise CompileError(f"{self.path}:{n.line}: in {self.node.sel}: {msg}")
@@ -820,6 +853,12 @@ class MethodCompiler:
         self.depth_seen()
     def depth_seen(self):
         self.max_depth = max(self.max_depth, self.depth)
+
+    def mark(self, line):
+        """Remembers the line of the next instruction, for traces."""
+        if self.source and line != self.line:
+            self.line = line
+            self.code.append(Mark(line))
 
     def lit(self, v):
         key = ("g", id(v)) if isinstance(v, Obj) else (type(v).__name__, repr(v))
@@ -1108,6 +1147,7 @@ class MethodCompiler:
             self.expr(n.rcvr)
             for x in n.args:
                 self.expr(x)
+            self.mark(n.line)
             self.send(n.sel, len(n.args), n.rcvr.kind == "name" and n.rcvr.name == "super")
         elif k == "block":
             self.block(n)
@@ -1130,14 +1170,14 @@ class MethodCompiler:
         if self.full:
             self.ext(249, len(self.lits))
             self.emit(len(copied))
-            rest = self.lits, self.keys, self.code, self.max_depth
+            rest = self.lits, self.keys, self.code, self.max_depth, self.line
             m = self.img.add(Obj(self.img.named["CompiledBlock"].hash, 24))
             rest[0].append(m)
             rest[1].append(("block", id(m)))
             self.begin(f, [], [])
             self.finish(m, n, len(n.params), False)
             m.lits.append(None)                 # the code around it, see finish
-            self.lits, self.keys, self.code, self.max_depth = rest
+            self.lits, self.keys, self.code, self.max_depth, self.line = rest
         else:
             end = Label()
             self.code.append(Closure(len(copied), len(n.params), end))
@@ -1150,7 +1190,7 @@ class MethodCompiler:
         self.func, self.func_slots, self.depth = outer
 
     def begin(self, func, lits, keys):
-        self.func, self.lits, self.keys, self.code = func, lits, keys, []
+        self.func, self.lits, self.keys, self.code, self.line = func, lits, keys, [], None
         self.depth = self.max_depth = 0
 
     def finish(self, m, n, params, prim):
@@ -1164,14 +1204,14 @@ class MethodCompiler:
             self.fail(n, "too many variables")
         if frame > 56:
             self.fail(n, "expression is too deep")
-        code = assemble(self.code)
+        code, marks = assemble(self.code)
         if code is None:
             self.fail(n, f"{self.node.sel} is too long, split it up")
-        m.lits, m.code = self.lits, code + bytes(4)
+        m.lits, m.code = self.lits, code + line_table(marks)
         for x in m.lits:                        # its blocks point back
             if isinstance(x, Obj) and x.lits and x.lits[-1] is None:
                 x.lits[-1] = m
-        literals = len(m.lits) + (1 if block else 2)
+        literals = len(m.lits) + (1 if block else 3 if self.source else 2)
         m.header = (literals | prim << 16 | (frame > 16) << 17
                     | temps << 18 | params << 24) << 1 | 1 | 1 << 31
 
@@ -1198,7 +1238,7 @@ class MethodCompiler:
         m = Obj(img.named["CompiledMethod"].hash, 24)
         self.finish(m, n, len(n.params), bool(n.prim))
         # The last two literals are what the VM and debugger expect.
-        m.lits += [img.symbol(n.sel), self.binding()]
+        m.lits += [self.source] * bool(self.source) + [img.symbol(n.sel), self.binding()]
         img.add(m)
         img.install(self.cls, n.sel, m)
 

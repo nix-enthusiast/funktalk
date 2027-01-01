@@ -899,7 +899,7 @@ class Lowering:
                 # The block only runs for the first value, as a method of its own.
                 l, first = m.line, m.name + " first"
                 methods.append(self.simple(l, first, [], node.stmts, True))
-                methods[-1].temps = node.temps
+                methods[-1].temps, methods[-1].path, methods[-1].functions = node.temps, d.path, False
                 start = Node("block", l, params=[], temps=[], stmts=[send(l, name(l, self.global_name(d.name)), first)])
                 node.temps, node.stmts = [], [Node("return", l, value=send(l, self.cell(l, d, m.name), "get:", start))]
             elif stores(m):
@@ -922,7 +922,7 @@ class Lowering:
                 # Without self it works on the class and on its objects, except for what
                 # every object knows already, like text: that is meant for the objects.
                 methods.append(self.simple(m.line, node.sel, node.params, node.stmts))
-                methods[-1].temps = node.temps
+                methods[-1].temps, methods[-1].path, methods[-1].functions = node.temps, d.path, False
                 if node.sel in self.common:
                     methods.pop(-2)
             if m.name == "init":                        # Person.init(...) makes the object
@@ -1029,7 +1029,7 @@ class Lowering:
         else:
             sel = selector(d.name, len(params))
         return Node("method", d.line, sel=sel, params=params, temps=scope.temps, prim=0,
-                    stmts=stmts, meta=bool(cls) and not self.has_self)
+                    stmts=stmts, meta=bool(cls) and not self.has_self, path=path, functions=not cls)
 
     def finish(self, scope, stmts, line):
         """Parameters are read-only underneath. Copy the ones that get assigned."""

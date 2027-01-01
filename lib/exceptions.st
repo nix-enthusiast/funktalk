@@ -132,6 +132,62 @@ MethodContext extend [
             text := text , '(' , self method methodClass name , ')'].
         ^ text , '>>' , self method selector
     ]
+    "Where this call is in a FunkTalk program: 'in Dog.speak (dog.funk:7)'. Or nil if its
+     code is not from one. What was typed at a prompt has no file."
+    traceLine [
+        | source |
+        (source := method sourceFile) isNil ifTrue: [^ nil].
+        ^ source path isNil
+            ifTrue: ['in ' , method ownName]
+            ifFalse: ['in ' , method ownName , ' (' , source path , ':' , (method lineAt: pc) printString , ')']
+    ]
+]
+
+"The file a method is from. It is the literal before the selector, see stkc.py."
+Object subclass: SourceFile [
+    | path isOfFunctions |
+    path [ ^ path ]
+    "Do these methods belong to no class that the program knows of?"
+    isOfFunctions [ ^ isOfFunctions ]
+]
+
+CompiledMethod extend [
+    outermost [ ^ self ]
+    sourceFile [
+        | last |
+        last := self outermost.
+        last numLiterals < 3 ifTrue: [^ nil].
+        last := last literalAt: last numLiterals - 2.
+        ^ last class == SourceFile ifTrue: [last]
+    ]
+    "The line of the call that ends before this byte. The table is behind the code, see
+     line_table in stkc.py."
+    lineAt: index [
+        | count line place from |
+        count := (self at: self size - 1) + ((self at: self size) * 256).
+        line := (self at: self size - 3) + ((self at: self size - 2) * 256).
+        from := self size - 3 - (count * 2).
+        place := self initialPC.
+        0 to: count - 1 do: [:i |
+            place := place + (self at: from + (i * 2)).
+            place >= index ifTrue: [^ line].
+            line := line + (self at: from + (i * 2) + 1) - 128].
+        ^ line
+    ]
+    "speak for a function, Dog.speak for what belongs to a class"
+    ownName [
+        | name colon |
+        name := self selector asString.
+        name = 'at:' ifTrue: [name := '[]'].
+        name = 'at:put:' ifTrue: [name := '[]='].
+        colon := name indexOf: $: startingAt: 1 ifAbsent: [name size + 1].
+        name := name copyFrom: 1 to: colon - 1.
+        "What runs behind a setter is called 'color= next'."
+        name := name copyFrom: 1 to: (name indexOf: $  startingAt: 1 ifAbsent: [name size + 1]) - 1.
+        ^ self sourceFile isOfFunctions
+            ifTrue: [name]
+            ifFalse: [self methodClass theNonMetaClass name , '.' , name]
+    ]
 ]
 
 Process extend [
@@ -225,9 +281,17 @@ Exception extend [
     "Remember where this happened, before it moves to another process."
     keepTrace [ trace := self traceLines. ^ self ]
     traceLines [
-        | lines context |
+        | lines line context |
         trace isNil ifFalse: [^ trace].
         lines := OrderedCollection new.
+        context := signalContext.
+        [context notNil and: [context receiver == self]] whileTrue: [context := context sender].
+        [context notNil and: [lines size < 12]] whileTrue: [
+            line := context traceLine.          "a block in a function is at the same place"
+            (line isNil or: [lines notEmpty and: [lines last = line]]) ifFalse: [lines add: line].
+            context := context sender].
+        lines isEmpty ifFalse: [^ lines].
+        "Not a program in FunkTalk"
         context := signalContext.
         [context notNil and: [context receiver == self]] whileTrue: [context := context sender].
         [context notNil and: [lines size < 12]] whileTrue: [

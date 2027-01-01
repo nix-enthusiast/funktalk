@@ -56,7 +56,8 @@ A method can have 4000 names and constants and about 32 KB of code.
 `lib/` is compiled into every program:
 
 - `exceptions.st`: `on:do:`, `ensure:`, `ifCurtailed:`, `signal:`, `return:`,
-  `retry`, `pass`, `resume:`. Unhandled errors print a stack trace. In the main
+  `retry`, `pass`, `resume:`. Unhandled errors print a stack trace: behind the
+  code of each method from a `.funk` file is a table of its lines. In the main
   process they exit with code 1, elsewhere they only stop that process.
 - `time.st`: `Time`, `DateTime` (UTC) and `Delay`
 - `kernel.st`: startup, `System exit:`, `fork`

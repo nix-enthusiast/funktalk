@@ -146,7 +146,16 @@ Object extend [
     Object class >> init [ ^ self new ]
     text [ ^ self printString ]
     repr [ ^ self text ]
-    kindText [ ^ self class name ]
+    "How messages call this object. Classes of a program keep their name."
+    kindText [
+        | kinds |
+        kinds := {SmallInteger. 'a number'. LargePositiveInteger. 'a number'. LargeNegativeInteger. 'a number'.
+            Float. 'a number'. String. 'a text'. Symbol. 'an atom'. OrderedCollection. 'a list'.
+            Tuple. 'a tuple'. Map. 'a map'. Range. 'a range'. True. 'true'. False. 'false'.
+            Block. 'a block'. FullBlockClosure. 'a block'}.
+        1 to: kinds size by: 2 do: [:i | (kinds at: i) == self class ifTrue: [^ kinds at: i + 1]].
+        ^ self class name
+    ]
     hintFor: selector [ ^ '' ]
     "Each name and its value, as others see it: a getter of your own decides."
     fields [
@@ -1437,23 +1446,8 @@ Object subclass: Repl [
         [(cause := cause cause) isNil] whileFalse: [Builtins eprint: {'caused by %s'. cause description}].
         lines := anError traceLines.
         lines do: [:line |
-            line = 'Main class>>input' ifTrue: [^ nil].
-            (self ownFrame: line) ifNotNil: [:where | Builtins eprint: {'    in %s'. where}]]
+            (line beginsWith: 'in ') ifTrue: [Builtins eprint: {'    %s'. line}]]
     ]
-    "Turns 'Main class>>area:' into 'area' and 'Dog(Animal)>>speak' into 'Dog.speak'.
-     Answers nil for library code. The compiler generates ownClasses."
-    Repl class >> ownFrame: line [
-        | parts owner method |
-        (line at: 1) = $[ ifTrue: [^ nil].
-        parts := line split: '>>'.
-        parts size = 2 ifFalse: [^ nil].
-        owner := ((parts at: 1) split: ' ') first.
-        method := ((parts at: 2) split: ':') first.
-        (self ownClasses includes: ((owner split: '(') last split: ')') first) ifFalse: [^ nil].
-        owner = 'Main' ifTrue: [^ method].
-        ^ ((owner split: '(') first , '.') , method
-    ]
-    Repl class >> ownClasses [ ^ #() ]
 ]
 
 "Other images. The sandbox cannot start them, so ask whoever started this one, see

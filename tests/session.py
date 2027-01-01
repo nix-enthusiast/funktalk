@@ -62,7 +62,7 @@ for text, want in [
     ("class St { n: { 1 } n=: { old, new | new } k: { 4 } }", ""),
     ("St.n += 4", ""),
     ("St.n", "=> 5"),
-    ("St.k = 5", "Bug: St has no k=\n    in St.doesNotUnderstand"),
+    ("St.k = 5", "Bug: St has no k="),
     ("class Time { init: { self, t | self.t = t } }", ""),
     ("t = Time.init(5); [t.t, t.class]", "=> [5, Time]"),
     ("class Late is Time { }", ""),
@@ -77,11 +77,11 @@ for text, want in [
     ('[mood == @happy, "happy".atom is mood]', "=> [true, true]"),
     ("ages = [n in [\"a\", \"b\"], a in 7.. | (n, a)].toMap(); ages += (\"c\", 1); ages", '=> ["a": 7, "b": 8, "c": 1]'),
     ("$ages", "=> 3"),
-    ("Foo.addField(1, 2)", "Bug: Foo has no addField taking 2 values, but its objects do\n    in Foo.doesNotUnderstand"),
+    ("Foo.addField(1, 2)", "Bug: Foo has no addField taking 2 values, but its objects do"),
     ("foo.colour", "Bug: Foo has no colour"),
     ("foo.text = 1", "Bug: Foo has a method text already"),
     ("foo.fields", '=> ["color": 3]'),
-    ('printf("%x", [1])', "Bug: %x needs hex, and OrderedCollection has none"),
+    ('printf("%x", [1])', "Bug: %x needs hex, and a list has none"),
     ('printf("%z", 1)', "Bug: %z means nothing here. For a percent sign write %%"),
     ("x -= 20; x", "=> 22"),
     ("parts = [1, 2]; seen = 0; next = { seen += 1; seen }; parts[next()] += next(); [parts, seen]", "=> [[3, 2], 2]"),
@@ -183,7 +183,7 @@ with tempfile.TemporaryDirectory() as d:
     s2.image = path.read_bytes()
     check(s2, "geo.area(4)", "=> 16")
     check(s2, "geo.Box.init(2).w", "=> 2")
-    check(s2, "geo.Box.init(2).bad()", "ZeroDivide: division by zero\n    in Box.bad")
+    check(s2, "geo.Box.init(2).bad()", f"ZeroDivide: division by zero\n    in Box.bad ({path.parent / 'geo.funk'}:1)")
     check(s2, "show()", "9")
 other = Session()                               # what "Export image" does
 s.run("{ sleep(0.2); \"travelled\" } & job\nprint(\"once\")")

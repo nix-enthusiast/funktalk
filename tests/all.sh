@@ -13,6 +13,7 @@ t vm "$root/vm/update.sh" --check
 t language "$root/bin/funk" "$root/tests/lang.funk"
 t steps "$root/bin/funk" "$root/tests/steps.funk"
 t objects "$root/bin/funk" "$root/tests/objects.funk"
+t statics "$root/bin/funk" "$root/tests/statics.funk"
 t ranges "$root/bin/funk" "$root/tests/ranges.funk"
 t effects "$root/bin/funk" "$root/tests/effects.funk"
 t maps "$root/bin/funk" "$root/tests/maps.funk"

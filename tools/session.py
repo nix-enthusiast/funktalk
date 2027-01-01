@@ -27,11 +27,6 @@ def add(img, text, library, path=None):
     """path: the file the text is from. Only then it may include other files."""
     units, names = funktalk.Session(img, library, bool(path)).add(text, path or "line")
     stkc.build(img, units)
-    own = {n for n in set(img.named) - library if not n.startswith(modules.PREFIX)}
-    own |= {k.data[3].data.decode() for n, k in img.named.items() if n.startswith(modules.PREFIX) and not n.startswith(("mod std", "mod core"))}
-    own = " ".join(f"'{n}'" for n in ["Main", *sorted(own)])
-    code = f"Repl extend [ Repl class >> ownClasses [ ^ #({own}) ] ]"
-    stkc.build(img, [("session", d) for d in stkc.Parser(code, "session").file()])
     return names
 
 def extend(image, text, library, heap):
