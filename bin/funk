@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 # The interpreter: funk --help
-exec python3 "$(dirname "$0")/../tools/funk.py" "$@"
+exec "${FUNK_PYTHON:-python3}" "$(dirname "$0")/../tools/funk.py" "$@"

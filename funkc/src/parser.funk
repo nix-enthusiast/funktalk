@@ -1,0 +1,93 @@
+## Makes a tree out of the tokens. So far only of arithmetic.
+
+lexer = include("lexer.funk")
+
+## How strongly an operator holds on to what is next to it. Not in here: not an operator.
+POWER: { [
+  @"+": 60, @"-": 60,
+  @"*": 70, @"/": 70, @"//": 70, @"%": 70,
+  @"^": 90
+] }
+
+## The leaves of the tree: a number or a name
+class Leaf {
+  init: { self, line, what | self.line = line; self.what = what }
+  text: { self | self.what }
+}
+
+## An operator with what is on its two sides
+class Binary {
+  init: { self, line, op, left, right |
+    self.line = line; self.op = op; self.left = left; self.right = right
+  }
+  text: { self | format("(%s %s %s)", self.op.text, self.left.text, self.right.text) }
+}
+
+## Parser.init(text).all() is the tree
+class Parser {
+  init: { self, source |
+    self.tokens = lexer.Lexer.init(source).run()
+    self.n = 1                              # the token we are looking at
+    self.power = POWER()
+  }
+
+  # -- the token we are looking at
+
+  kind: { self | self.tokens.kinds[self.n] }
+  line: { self | self.tokens.lines[self.n] }
+  word: { self | self.kind() == @end ? "the end" ! self.tokens.text_of(self.n) }
+  fail: { self, what | error(lexer.SyntaxError.init(self.line(), what)) }
+
+  ## Goes on to the next token, and answers the kind of the one before it.
+  take: { self | kind = self.kind(); self.n += 1; kind }
+
+  ## The next token has to be this one.
+  expect: { self, kind |
+    self.kind() == kind ? { self.take() } ! { self.fail(format("expected '%s', found '%s'", kind.text, self.word())) }
+  }
+
+  ## The power of the operator we are looking at. 0 if it is something else, or the end.
+  power_here: { self | self.power.has(self.kind()) ? self.power[self.kind()] ! 0 }
+
+  # -- the tree
+
+  all: { self |
+    tree = self.expression(0)
+    self.kind() == @end ? nil ! { self.fail(format("unexpected '%s'", self.word())) }
+    tree
+  }
+
+  ## What stands between operators: 12, x or ( ... )
+  operand: { self |
+    kind = self.kind()
+    kind == @whole or kind == @float or kind == @name ? {
+      leaf = Leaf.init(self.line(), self.word())
+      self.take()
+      return leaf
+    }
+    kind == @"(" ? {
+      self.take()
+      tree = self.expression(0)
+      self.expect(@")")
+      return tree
+    }
+    self.fail(format("expected a value, found '%s'", self.word()))
+  }
+
+  ## Reads an operand, and then every operator that is stronger than `level`, with its right
+  ## side. It stops in front of the first one that is not.
+  expression: { self, level |
+    left = self.operand()
+    power = self.power_here()
+
+    { power > level }.while({
+        line = self.line()
+        op = self.take()
+        right = self.expression(op == @"^" ? power - 5 ! power)
+        left = Binary.init(line, op, left, right)
+        power = self.power_here()
+    })
+
+    left
+  }
+}

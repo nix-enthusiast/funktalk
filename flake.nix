@@ -87,6 +87,7 @@
       ];
       shellHook = ''
         PATH=$(git rev-parse --show-toplevel 2>/dev/null || pwd)/bin:$PATH
+        export FUNK_PYTHON=$(command -v python3)
       '';
 
       # ---- only for vmmaker/
