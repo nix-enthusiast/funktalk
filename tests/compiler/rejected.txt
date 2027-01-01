@@ -142,8 +142,14 @@ Main: { print(1)
 --- has no closing
 Main: { print("hi) }
 
---- comparisons cannot be chained
-Main: { 1 < 2 < 3 }
+--- after < there is no >
+Main: { 1 < 3 > 2 }
+
+--- after == there is no <
+Main: { 1 == 1 < 2 }
+
+--- after != there is no !=
+Main: { 1 != 2 != 1 }
 
 --- no Main
 f: { 1 }

@@ -131,6 +131,10 @@ when this one was raised. `e.retry()`, `e.pass()` and `e.return(value)` work too
 | `-x` | |
 | `^` | power |
 
+Comparisons can stand in a row, `0 <= x < 10`. That means `0 <= x and x < 10`, but `x` is
+worked out only once, and nothing after the first false is. They have to go one way: only
+`<` and `<=`, only `>` and `>=`, or only `==`.
+
 `and` binds more loosely than `==`, so bit tests need parentheses:
 `(flags and 4) == 4`. On Booleans the right side only runs if it is needed.
 

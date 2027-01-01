@@ -30,6 +30,8 @@ BINARY = {"or": (30, None), "xor": (35, "xor:"), "and": (40, None),
           "+": (60, "+"), "-": (60, "-"),
           "*": (70, "*"), "/": (70, "/"), "//": (70, "//"), "%": (70, "\\\\"),
           "^": (90, "raisedTo:")}
+COMPARISONS = [op for op in BINARY if BINARY[op][0] == 50]
+WAYS = [("<", "<="), (">", ">="), ("==",)]                      # what may follow each other: a < b <= c
 UPDATES = {op + "=": op for op in ("+", "-", "*", "/", "//", "%", "^", "<<", ">>")}
 NOT, NEGATE, CHOICE, PIPE, RANGE = 45, 80, 20, 25, 52
 CONTINUES = {".", "?", "!", "|>", "!>", "and", "or", "xor"}     # may start a continuation line
@@ -355,11 +357,23 @@ class Parser:
                 self.take()
                 power = BINARY[op][0]
                 e = Node("binary", line, op=op, left=e, right=self.expr(power - 1 if op == "^" else power))
-                if power == 50 and self.at("==", "!=", "<", ">", "<=", ">=", "is") and not self.ended():
-                    self.fail("comparisons cannot be chained, join them with 'and'")
+                if power == 50:
+                    e = self.chain(e)
             else:
                 break
         return e
+
+    def chain(self, e):
+        """a < b <= c, which means a < b and b <= c with b worked out once"""
+        ops, values = [e.op], [e.left, e.right]
+        while self.at(*COMPARISONS) and not self.ended():
+            op = self.t.text
+            if not any(ops[-1] in way and op in way for way in WAYS):
+                self.fail(f"after {ops[-1]} there is no {op}. Comparisons in a row go one way, as in a < b <= c. Join others with 'and'")
+            self.take()
+            ops.append(op)
+            values.append(self.expr(50))
+        return Node("chain", e.line, ops=ops, values=values) if len(ops) > 1 else e
 
     def range(self, start):
         """a..b, a.., ..b and .., each with :step or without"""
@@ -615,6 +629,7 @@ def lit(line, value):
 class Lowering:
     replacing = False           # may definitions replace earlier ones?
     updates = 0                 # += inside the target of another one
+    chains = 0                  # a < b < c inside another one
 
     def __init__(self, img, program, library, registry=None, module=None):
         """program: [(path, definitions)] for every .funk file
@@ -1066,7 +1081,7 @@ class Lowering:
         return Node("block", n.line, params=[], temps=[], stmts=[self.expr(n, scope)])
 
     def is_boolean(self, n):
-        return (n.kind == "lit" and isinstance(n.value, bool)
+        return (n.kind == "lit" and isinstance(n.value, bool) or n.kind == "chain"
                 or n.kind == "binary" and (BINARY[n.op][0] == 50 or n.op in ("and", "or")
                                            and self.is_boolean(n.left) and self.is_boolean(n.right))
                 or n.kind == "unary" and n.sel == "not" and self.is_boolean(n.value))
@@ -1201,6 +1216,24 @@ class Lowering:
         # may skip the right side, an integer combines the bits of both.
         plain = {"and": "and:", "or": "or:"} if self.is_boolean(n.left) else {"and": "andAlso:", "or": "orElse:"}
         return send(l, left, plain[n.op], right)
+
+    def x_chain(self, n, scope):
+        """The values in the middle are kept, and nothing after the first false is worked out."""
+        l, first, *rest = n.line, *n.values
+        self.chains += 1
+        kept = [f"chain{self.chains}'{i}" for i in range(len(rest) - 1)]
+        left, tests = self.expr(first, scope), []
+        for i, (op, x) in enumerate(zip(n.ops, rest)):
+            right = self.expr(x, scope)
+            if i < len(kept):
+                right = Node("assign", x.line, name=kept[i], value=right)
+            tests.append(send(l, left, BINARY[op][1], right))
+            left = i < len(kept) and name(l, kept[i])
+        self.chains -= 1
+        whole = tests.pop()
+        while tests:
+            whole = send(l, tests.pop(), "and:", Node("block", l, params=[], temps=[], stmts=[whole]))
+        return send(l, Node("block", l, params=[], temps=kept, stmts=[whole]), "value")
 
     def x_try(self, n, scope):
         """first |> step |> step !> handler: each step gets the value before it, and

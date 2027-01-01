@@ -54,6 +54,7 @@ Rules that are easy to get wrong:
 - `@red` is an atom, `"..."` has escapes, `'...'` is raw. Texts never change. A letter is what a person sees as one, so `$"❤️"` is 1.
 - `print` ends the line, `printf` does not. `%d` needs a number, `%s` takes anything, `%%` is a percent sign. There is no interpolation in texts.
 - Numbers: `0xff`, `0o17`, `0b101`, or any base as `36rFUNK`. `n.base(8)` makes a text, `"17".number(8)` reads it.
+- `0 <= x < 10` works, and so does `a == b == c`. All comparisons in a row must go the same way.
 - `^` is a power, `//` divides and rounds down, `and` and `or` are words. On integers `and`, `or` and `xor` work on the bits.
 - Modules: `std = include("std")`, then `std.math.sqrt(2)`. `std` has `math`, `random`, `time`, `json`, `continuations`, `files`, `env` and `entropy`. `include("core")` is the part without `files`, `env` and `entropy`. The arguments of a program are `std.env.args`, `Main` takes no parameters. `std.json` has `parse(text)`, `text(value)` and `pretty(value)`. A project with `base = "core"` in its `disco.toml` can only use that part, and no `read` or `write`.
 - Processes: `{ me | x <- me; x * 2 -> me } & worker`, then `5 -> worker` and `answer <- worker`.
