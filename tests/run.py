@@ -10,6 +10,12 @@ passes if its exit code is 0, and its last line is shown. Each runs in an empty 
 own. tests/data/ has files that tests use."""
 import argparse, concurrent.futures, os, pathlib, subprocess, sys, tempfile, time
 
+if sys.version_info < (3, 11):      # such as Apple's. The Nix shell knows a better one
+    better = os.environ.pop("FUNK_PYTHON", None)
+    if not better:
+        sys.exit("the tests need Python 3.11 or newer, or: nix develop -c tests/run.py")
+    os.execv(better, [better, *sys.argv])
+
 HERE = pathlib.Path(__file__).resolve().parent
 LONGEST = 600               # seconds
 
