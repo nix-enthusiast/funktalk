@@ -11,10 +11,10 @@
 
 ## The rest of the work, from a capture up to its mark.
 class Rest {
-  init: { self, calls | self.calls = calls }
+  init: { self, name, calls | self.name = name; self.calls = calls }
 
   ## Goes on with this value in place of the capture, and answers what mark would.
-  run: { self, value | mark({ self.enter(value) }) }
+  run: { self, value | marked(self.name, { self.enter(value) }) }
 
   enter: { self, value |
     here = { self }.outerContext         # a block knows the call that made it
@@ -27,41 +27,60 @@ class Rest {
 }
 
 ## Runs a block. capture reaches up to here.
-mark: { block |
-  result = block()                       # not the last line, so that this call stays
-  result
-}
+mark: { block | marked(nil, block) }
 
 ## Stops here and gives the block the rest of the work.
 ##
 ## There may be no !> or ensure between mark and capture. They belong to one run only.
-capture: { block |
-  here = { block }.outerContext
-  calls = []
-  blocked = false
-  call = here.sender
-  { call != nil and not is_mark(call) }.while({
-    blocked = blocked or ["ensure:", "ifCurtailed:"].contains(call.method.selector.asString)
-    copy = call.copy()
-    copy.instVarAt(1, put: nil)          # or every rest would keep the ones before it alive
-    calls.add(copy)
-    call = call.sender
-  })
-  call == nil ? { error("capture needs a mark around it") }
-  blocked ? { error("there is a !> or ensure between mark and capture") }
-  here.cutTo(call)
-  block(Rest.init(calls))
-}
-
-# Somebody else may have a function called mark.
-is_mark: { call |
-  here = { call }.outerContext
-  call.method.selector.asString == "mark:" and call.method.methodClass is here.method.methodClass
-}
+capture: { block | captured(nil, block, { block }.outerContext.sender) }
 
 ## Goes on with every item of a list, and joins the lists that come out.
 ##
 ##   mark({ [choose([1, 2]) * choose([10, 20])] })                     # [10, 20, 20, 40]
 choose: { list |
   capture({ rest | list.reduce([], { all, item | all + rest.run(item) }) })
+}
+
+## A mark and a capture that belong together. They pass over those with another name, or none.
+##
+##   tea = named(@tea)
+##   tea.mark({ 1 + mark({ 2 + tea.capture({ rest | rest.run(10) }) }) })     # 13
+named: { name | Named.init(name) }
+
+## What named answers. Any value can be the name.
+class Named {
+  init: { self, name | self.name = name }
+  ## Runs a block. The capture of the same name reaches up to here.
+  mark: { self, block | marked(self.name, block) }
+  ## Stops here and gives the block the rest of the work, up to the mark of the same name.
+  capture: { self, block | captured(self.name, block, { block }.outerContext.sender) }
+}
+
+marked: { name, block |
+  result = block()                       # not the last line, so that this call stays
+  result
+}
+
+captured: { name, block, call |
+  here = { block }.outerContext
+  calls = []
+  blocked = false
+  { call != nil and not is_mark(call, name) }.while({
+    blocked = blocked or ["ensure:", "ifCurtailed:"].contains(call.method.selector.asString)
+    copy = call.copy()
+    copy.instVarAt(1, put: nil)          # or every rest would keep the ones before it alive
+    calls.add(copy)
+    call = call.sender
+  })
+  call == nil ? { error(name == nil ? "capture needs a mark around it" ! format("capture needs a mark named %s around it", name)) }
+  blocked ? { error("there is a !> or ensure between mark and capture") }
+  here.cutTo(call)
+  block(Rest.init(name, calls))
+}
+
+# Somebody else may have a function called marked.
+is_mark: { call, name |
+  here = { call }.outerContext
+  call.method.selector.asString == "marked:_:" and call.method.methodClass is here.method.methodClass
+    and call.tempAt(1) == name
 }

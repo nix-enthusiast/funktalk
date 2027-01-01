@@ -469,7 +469,7 @@ has no variables of its own: state belongs in an object, like the generator belo
 | `core.random` | `generator() seeded(n)`, which have `int(low, high) next pick(list) shuffle(list)` |
 | `core.json` | `parse(text) text(value) pretty(value)`, see below |
 | `core.time` | `now unix measure(block)` |
-| `core.continuations` | `mark(block) capture(block) choose(list)`, see below |
+| `core.continuations` | `mark(block) capture(block) choose(list) named(name)`, see below |
 | `std.files` | `exists isFolder size changed list makeFolder remove rename copy lines writeLines part eachLine` |
 | `std.env` | `args`, the texts behind the program's name, and `variables`, a map |
 | `std.entropy` | `bytes(count) token int(low, high)`, random and impossible to guess, for passwords and keys |
@@ -519,6 +519,12 @@ as you like. What the block answers is what `mark` answers:
     co.mark({ 1 + co.capture({ rest | rest.run(10) + rest.run(20) }) })     # 11 + 21
     co.mark({ 1 + co.capture({ rest | 7 }) })                               # 7
     co.mark({ [co.choose([1, 2]) * co.choose([10, 20])] })                  # [10, 20, 20, 40]
+
+    tea = co.named(@tea)
+    tea.mark({ 1 + co.mark({ 2 + tea.capture({ rest | rest.run(10) }) }) }) # 13
+
+`capture` stops at the nearest `mark`. If several parts of a program use continuations, each
+should have a name of its own, so that they pass over the marks of the others.
 
 `choose` goes on with every item and joins the lists that come out. There may be no `!>`
 or `ensure` between `mark` and `capture`. Lists and objects are not copied, so all runs
