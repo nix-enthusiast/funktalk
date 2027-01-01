@@ -9,16 +9,18 @@ tree: { text | { parser.Parser.init(text).all().text } !> { e | e.text } }
 CASES: { [
   ("one operator", ["7": "7", "(x)": "x", "1 + 2": "(+ 1 2)"]),
   ("stronger ones first", ["1 + 2 * 3": "(+ 1 (* 2 3))", "1 * 2 + 3": "(+ (* 1 2) 3)",
-                           "a + b * c - d": "(- (+ a (* b c)) d)"]),
+        "a + b * c - d": "(- (+ a (* b c)) d)"]),
   ("from left to right", ["1 - 2 - 3": "(- (- 1 2) 3)", "8 / 4 * 2": "(* (/ 8 4) 2)"]),
   ("brackets", ["(1 + 2) * 3": "(* (+ 1 2) 3)", "2 * (3 - (4 - 5))": "(* 2 (- 3 (- 4 5)))"]),
   ("powers, from right to left", ["2 ^ 3 ^ 2": "(^ 2 (^ 3 2))", "2 * 3 ^ 2 + 1": "(+ (* 2 (^ 3 2)) 1)",
-                                  "2 ^ 3 ^ 2 ^ 1 * 4 - 1": "(- (* (^ 2 (^ 3 (^ 2 1))) 4) 1)"]),
+        "2 ^ 3 ^ 2 ^ 1 * 4 - 1": "(- (* (^ 2 (^ 3 (^ 2 1))) 4) 1)"]),
   ("mistakes", ["1 +": "line 1: expected a value, found 'the end'", "(1 + 2": "line 1: expected ')', found 'the end'",
-                "1 2": "line 1: unexpected '2'"]),
+        "1 2": "line 1: unexpected '2'"]),
   ("comparisons and logic", ["1 + 2 == 3": "(== (+ 1 2) 3)", "a == 1 and b == 2 or c": "(or (and (== a 1) (== b 2)) c)"]),
   ("comparisons in a row", ["1 < x < 3": "(1 < x < 3)", "(1 < x) < 3": "(< (< 1 x) 3)",
-                            "0 <= a + 1 < b * 2 and c": "(and (0 <= (+ a 1) < (* b 2)) c)"]),
+        "0 <= a + 1 < b * 2 and c": "(and (0 <= (+ a 1) < (* b 2)) c)"]),
+  ("in front of a value", ["-a * b": "(* (- a) b)", "-2 ^ 2": "(- (^ 2 2))", "3 - -x": "(- 3 (- x))",
+        "not a == b": "(not (== a b))", "not a and b": "(and (not a) b)"]),
 ] }
 
 Main: {

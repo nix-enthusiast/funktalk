@@ -2,12 +2,14 @@
 
 lexer = include("lexer.funk")
 
+NOT_POWER: { 40 }
+NEGATE_POWER: { 80 }
 CMP_POWER: { 50 }
 
 ## How strongly an operator holds on to what is next to it. Not in here: not an operator.
 POWER: { [
-  @or: 30,
-  @and: 40,
+  @or: 20,
+  @and: 30,
   @"==": CMP_POWER(), @"!=": CMP_POWER(), @"<": CMP_POWER(), @">": CMP_POWER(), @"<=": CMP_POWER(), @">=": CMP_POWER(),
   @"+": 60, @"-": 60,
   @"*": 70, @"/": 70, @"//": 70, @"%": 70,
@@ -65,6 +67,16 @@ class Parser {
   ## What stands between operators: 12, x or ( ... )
   operand: { self |
     kind = self.kind()
+    kind == @"-" ? {
+      line = self.line()
+      op = self.take()
+      return Unary.init(line, op, self.expression(NEGATE_POWER()))
+    }
+    kind == @not ? {
+      line = self.line()
+      op = self.take()
+      return Unary.init(line, op, self.expression(NOT_POWER()))
+    }
     kind == @whole or kind == @float or kind == @name ? {
       leaf = Leaf.init(self.line(), self.word())
       self.take()
@@ -117,4 +129,10 @@ class Chain {
     rest = [op in self.ops, value in self.values[2..] | " " + op.text + " " + value.text]
     "(" + self.values[1].text + rest.join("") + ")"
   }
+}
+
+## An operator in front of a value: -x or not x
+class Unary {
+  init: { self, line, op, what | self.line = line; self.op = op; self.what = what }
+  text: { self | format("(%s %s)", self.op.text, self.what.text) }
 }
