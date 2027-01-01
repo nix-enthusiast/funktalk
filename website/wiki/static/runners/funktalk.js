@@ -31,9 +31,13 @@ const ask = message => last = last.catch(() => {}).then(() => new Promise((resol
   compiler.postMessage(message);
 }));
 let ready;
-async function compile(text, image) {
+/** Loads the compiler before it is needed. */
+export function warm() {
   if (!compiler) ready = ask({ python: info.python, heap: info.heap });
-  await ready;
+  return ready;
+}
+async function compile(text, image) {
+  await warm();
   const code = new TextEncoder().encode(text), body = new Uint8Array(4 + code.length + image.length);
   new DataView(body.buffer).setUint32(0, code.length, true);
   body.set(code, 4);

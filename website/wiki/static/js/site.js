@@ -3,26 +3,7 @@
 // same `this` the modules expect (rootRef, state, setState, effectiveTheme,
 // themeTokens, toHex, copyText) and runs their render passes.
 (function () {
-  const LIGHT = {
-    '--bg': '#ffffff', '--p1': '#f6f7f8', '--p2': '#f0f1f3',
-    '--tx': '#1c1d1f', '--tx2': '#4a4d52', '--tx3': '#72767d', '--bd': '#e2e4e7',
-    '--hdr': 'rgba(255,255,255,0.94)', '--sh': 'rgba(20,21,23,0.14)',
-    '--accbg': 'color-mix(in oklab, var(--a) 10%, white)', '--accbg2': 'color-mix(in oklab, var(--a) 16%, white)',
-    '--accbd': 'color-mix(in oklab, var(--a) 28%, white)', '--acctx': 'color-mix(in oklab, var(--a) 78%, black)',
-    '--notebg': 'color-mix(in oklab, var(--a) 3%, white)', '--errtx': '#b3261e',
-    '--warnhd': '#fbf1e2', '--warnbd': '#ecdcc2', '--warntx': '#8a5a1f', '--warnbg': '#fdfaf5',
-    '--tiphd': '#e6f1ec', '--tipbd': '#cadfd5', '--tiptx': '#1f6f5c', '--tipbg': '#f7fbf9'
-  };
-  const DARK = {
-    '--bg': '#17181a', '--p1': '#1f2124', '--p2': '#282c31',
-    '--tx': '#e7e8ea', '--tx2': '#c2c6ca', '--tx3': '#93989e', '--bd': '#33373c',
-    '--hdr': 'rgba(23,24,26,0.94)', '--sh': 'rgba(0,0,0,0.55)',
-    '--accbg': 'color-mix(in oklab, var(--a) 16%, #17181a)', '--accbg2': 'color-mix(in oklab, var(--a) 23%, #17181a)',
-    '--accbd': 'color-mix(in oklab, var(--a) 36%, #17181a)', '--acctx': 'color-mix(in oklab, var(--a) 80%, white)',
-    '--notebg': 'color-mix(in oklab, var(--a) 5%, #17181a)', '--errtx': '#f0857c',
-    '--warnhd': '#2d2513', '--warnbd': '#4b3d1e', '--warntx': '#e0b877', '--warnbg': '#211b10',
-    '--tiphd': '#16281f', '--tipbd': '#28452f', '--tiptx': '#88c9a9', '--tipbg': '#131c17'
-  };
+  const { light: LIGHT, dark: DARK } = window.FunkTalk.tokens;     // from templates/partials/theme.html
 
   function overlay(html) {
     const el = document.createElement('div');

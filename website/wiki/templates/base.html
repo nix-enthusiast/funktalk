@@ -7,20 +7,19 @@
   <title>{% block title %}{{ config.title }}{% endblock %}</title>
   <link rel="icon" href="{{ get_url(path='favicon.svg') }}" type="image/svg+xml">
 
+  {% include "partials/theme.html" %}
+  <link rel="preload" href="{{ get_url(path='fonts/source-serif-400.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ get_url(path='fonts/plex-mono-400.woff2') }}" as="font" type="font/woff2" crossorigin>
   {# compiled by Zola from sass/site.scss #}
   <link rel="stylesheet" href="{{ get_url(path='site.css', cachebust=true) }}">
-  {# Giallo emits these from light_theme/dark_theme with style = "class".
-     No media query: js/theme.js enables exactly one, so a reader on a light
-     OS who picks Dark gets dark code too. #}
-  <link rel="stylesheet" id="giallo-light" href="{{ get_url(path='giallo-light.css') }}">
-  <link rel="stylesheet" id="giallo-dark" href="{{ get_url(path='giallo-dark.css') }}" disabled>
+  {# the colors of code are in site.css too, wiki.py puts them there #}
 
   <script>
     window.MathJax = {
       tex: { inlineMath: [['\\(', '\\)']], displayMath: [['$$', '$$']] },
       options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
     };
-    window.FunkTalk = {
+    Object.assign(window.FunkTalk, {
       modules: [],
       searchIndex: '{{ get_url(path="search_index." ~ lang ~ ".json") }}',
       runners: '{{ get_url(path="runners.json") }}',
@@ -31,7 +30,7 @@
         uplotCss: 'https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.min.css',
         lunr: '{{ get_url(path="elasticlunr.min.js") }}'
       }
-    };
+    });
     window.FunkTalk.add = function (m) {
       var at = window.FunkTalk.modules.findIndex(function (x) { return x.name === m.name; });
       if (at < 0) window.FunkTalk.modules.push(m); else window.FunkTalk.modules[at] = m;
@@ -42,6 +41,8 @@
      The loader at the end of <body> fetches each one only when the page
      actually contains the block that needs it; elasticlunr waits for the
      first search. Their URLs live in window.FunkTalk.libs. #}
+  {# browsers that know this fetch a page when you point at its link #}
+  <script type="speculationrules">{"prefetch": [{"where": {"href_matches": "/*"}, "eagerness": "moderate"}]}</script>
   {% block head %}{% endblock %}
 </head>
 {#- extra.disableShortcuts marks a page that has no site chrome (the main

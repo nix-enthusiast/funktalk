@@ -37,6 +37,8 @@ if shutil.which("zola"):
                 there = there / "index.html" if there.is_dir() else there
                 if not there.is_file() or anchor and anchor not in found[there].ids:
                     bad.add(f"{here}: {link}")
+        check("every page has the scripts", [f.name for f in found if "site.js" not in f.read_text()], [])
+        check("every block of code has its frame", [f.name for f in found if f.read_text().count("<pre class=\"giallo") > f.read_text().count("data-decorated")], [])
         check("links that lead nowhere", sorted(bad), [])
         # page.js asks for these without looking whether they are there
         needed = set(re.findall(r'\$\("([\w-]+)"\)', (ROOT / "website/page.js").read_text())) | {"screen", "input", "prompt", "stop"}

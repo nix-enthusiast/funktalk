@@ -4,7 +4,7 @@
 
 docs/ stays the only place where the texts are. Each part of a text that begins with ##
 becomes a page of its own. Everything else of the website is in wiki/."""
-import argparse, json, pathlib, re, shutil, subprocess, sys, tempfile
+import argparse, hashlib, json, pathlib, re, shutil, subprocess, sys, tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 DOCS = HERE.parent / "docs"
@@ -128,6 +128,44 @@ def pages():
                 out[f"portals/{portal}/{name_of(name)}.md"] = page(name, body, n, i, [f'group = "{group}"'] if group else [])
     return out
 
+def framed(page):
+    """The bar above each block of code, which js/code-block.js would add only after the page is shown,
+    and then everything below it jumps."""
+    at = iter(range(1000))
+    def one(m):
+        id, language, name = f"fence-{next(at)}", m[2], m[3] or "Code"
+        button = lambda act, text: f'<button type="button" data-act="{act}" data-target="{id}">{text}</button>'
+        buttons = button("copy", "Copy") if name != "Output" else ""
+        if name == "Program":
+            buttons += button("run", '<span class="material-symbols-outlined">play_arrow</span>Run')
+        tag = f'<span class="block-tag">{language}</span>' if language != "plain" else ""
+        return (f'<div class="block"><div class="block-head"><span class="block-label">{name}</span>{tag}{buttons}</div>'
+                f'<pre{m[1]} data-code="{id}" data-decorated="1">{m[4]}</pre></div>')
+    return re.sub(r'<pre((?= )[^>]*? data-lang="?([\w-]+)"?(?: data-name="?(\w+)"?)?[^>]*)>(.*?)</pre>', one, page, flags=re.S)
+
+def finish(folder):
+    """What Zola cannot do: one file with all scripts, one with all styles, and code with its frame."""
+    styles = folder / "site.css"
+    colors = [re.sub(r"(?m)^(?=\.)", f'[data-theme="{theme}"] ', (folder / f"giallo-{theme}.css").read_text()) for theme in ("light", "dark")]
+    styles.write_text("\n".join([styles.read_text(), *colors]), newline="\n")
+    scripts = re.compile(r'(?:<script [^>]*/js/[\w-]+\.js[^>]*></script>\s*)+')
+    script = re.compile(r'/js/([\w-]+)\.js')
+    for file in folder.rglob("*.html"):
+        page = framed(file.read_text())
+        if block := scripts.search(page):
+            code = "".join((folder / f"js/{n}.js").read_text().rstrip() + ";\n" for n in script.findall(block[0]))
+            (folder / "site.js").write_text(code, newline="\n")
+            first = re.search(r'src="?([^" >]*)/js/', block[0])[1]
+            stamp = hashlib.sha256(code.encode()).hexdigest()[:12]
+            page = page[:block.start()] + f'<script defer src="{first}/site.js?h={stamp}"></script>' + page[block.end():]
+        if "/js/" in page:
+            sys.exit(f"wiki.py: {file} has scripts that are not in site.js")
+        stamp = hashlib.sha256(styles.read_bytes()).hexdigest()[:12]
+        file.write_text(re.sub(r"site\.css\?h=\w+", f"site.css?h={stamp}", page), newline="\n")
+    for theme in "light", "dark":
+        (folder / f"giallo-{theme}.css").unlink()
+    shutil.rmtree(folder / "js")
+
 def build(folder, url=URL):
     zola = shutil.which("zola") or sys.exit("wiki.py: there is no zola. Get version 0.23.6 or newer from https://www.getzola.org")
     with tempfile.TemporaryDirectory() as d:
@@ -142,6 +180,7 @@ def build(folder, url=URL):
                            capture_output=True, text=True)
         if r.returncode or "WARN" in r.stdout + r.stderr:
             sys.exit(f"wiki.py: {r.stdout}{r.stderr}")
+    finish(folder)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

@@ -28,6 +28,7 @@
             if (typeof run !== 'function') throw new Error('Runner for "' + lang + '" exports no run().');
             return {
               run: run,
+              warm: mod.warm || null,
               label: mod.label || lang,
               persistent: !!mod.persistent,
               createContext: mod.createContext || null,
@@ -294,6 +295,15 @@
       }
     },
     render: function () {
+    if (!this.warmBound) {
+      // the compiler is several megabytes, so it starts to load when somebody points at Run
+      this.warmBound = true;
+      document.addEventListener('pointerover', (e) => {
+        const run = e.target.closest && e.target.closest('[data-act="run"]');
+        const src = run && document.querySelector('[data-code="' + run.getAttribute('data-target') + '"]');
+        if (src) this.loadRunner(src.getAttribute('data-lang')).then((r) => r.warm && r.warm()).catch(() => {});
+      }, { passive: true });
+    }
     this.adoptHighlighted();
     this.decorateFences();
     this.paintBlockTags();
