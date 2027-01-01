@@ -954,8 +954,8 @@ class Lowering:
             if f not in written:
                 methods.append(self.simple(d.line, f, [], [Node("return", d.line, value=name(d.line, f))]))
             if f + "=" not in written:
-                methods.append(self.simple(d.line, f + "=", ["value"], [
-                    Node("return", d.line, value=Node("assign", d.line, name=f, value=name(d.line, "value")))]))
+                methods.append(self.simple(d.line, f + "=", ["new'"], [
+                    Node("return", d.line, value=Node("assign", d.line, name=f, value=name(d.line, "new'")))]))
         return Node("class", d.line, sup=d.parent, name=self.global_name(d.name), title=d.name, ivars=d.own, cvars=[self.cell_name(d, x) for x in stored], methods=methods)
 
     def comparisons(self, l, written):

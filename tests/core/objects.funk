@@ -16,11 +16,14 @@ class Tally {
   add: { self, by | self.n += by; self }
   bump: { self | self.items[1] *= 5; self.inner.n -= 1; self.items }
 }
+class Cell { init: { self, value | self.value = value } }
 class Money { init: { self, n | self.n = n } +: { self, o | Money.init(self.n + o) } }
 
 test_updates: { s |
   x = 7
   x += 3; x -= 1; x *= 4; x //= 5; x %= 5; x ^= 5; x <<= 3; x >>= 1
+  cell = Cell.init(3); cell.value = cell.value + 2
+  s.check("a field called value", cell.value, 5)
   s.check("update", x, 128)
   x /= 4
   s.check("update divides", x, 32)
