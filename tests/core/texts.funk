@@ -44,6 +44,7 @@ Main: {
   poem = "one
   # two
 \"three\"\tfour"
+  s.check("lines from Windows", ["a\r\n\r\nb\r\n".lines, "a\rb\r".lines, "\r\n".lines], [["a", "", "b"], ["a\rb\r"], [""]])
   s.check("several lines", poem.lines, ["one", "  # two", "\"three\"\tfour"])
   s.check("several raw lines", 'a
 \n

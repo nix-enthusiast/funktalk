@@ -30,7 +30,7 @@ def expected(text):
     return out
 
 def tokens(text):
-    (tmp / "x.funk").write_text(text)
+    (tmp / "x.funk").write_text(text, newline="\n")
     r = subprocess.run([*FUNK, "funkc.image", "--tokens", "x.funk"], cwd=tmp, capture_output=True, text=True, timeout=120)
     return (r.stdout + r.stderr).splitlines()
 

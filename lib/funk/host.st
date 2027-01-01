@@ -67,7 +67,7 @@ Object subclass: Host [
             all := all , piece.
             from := 1.
             [(end := all indexOf: Character lf startingAt: from) > 0] whileTrue: [
-                aBlock value: (all copyFrom: from to: end - 1).
+                aBlock value: (all lineFrom: from to: end).
                 from := end + 1].
             all := all copyFrom: from to: all size].
         all isEmpty ifFalse: [aBlock value: all].

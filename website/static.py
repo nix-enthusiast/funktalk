@@ -27,7 +27,7 @@ def main():
     (a.folder / "info.json").write_text(json.dumps(server.describe(repository=a.repository, python=a.python, heap=host.HEAP)))
     (a.folder / "docs").mkdir(exist_ok=True)
     for name, text in server.texts().items():
-        (a.folder / name).write_text(text)
+        (a.folder / name).write_text(text, newline="\n")
     squeak = a.folder / "squeak"
     squeak.mkdir(exist_ok=True)
     for f in [*(server.IDE / n for n in server.SQUEAK_PAGES), server.DESKTOP]:

@@ -51,6 +51,8 @@ def fetch(dep, commit):
             except CompileError:
                 fail(f"{dep.git} has no {dep.ref or 'commits'}")
         git("checkout", "--quiet", "--detach", commit, cwd=new)
+        for f in (new / ".git").rglob("*"):     # git's are read-only, and Windows keeps those
+            f.chmod(0o700)
         shutil.rmtree(new / ".git")
         if not dep.store(commit).is_dir():
             check(dep, Package(new))
@@ -128,7 +130,7 @@ def change_dependency(root, name, spec):
         while end < len(lines) and lines[end].strip() and not lines[end].strip().startswith("["):
             end += 1
         lines.insert(end, f"{name} = {spec}")
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", newline="\n")
 
 # ---- commands
 
@@ -151,13 +153,13 @@ def do_new(a):
         files["src/main.funk"] = f'Main: {{\n  print("Hello from {name}")\n}}\n'
     for f, text in files.items():
         (folder / f).parent.mkdir(parents=True, exist_ok=True)
-        (folder / f).write_text(text)
+        (folder / f).write_text(text, newline="\n")
     say("Created", f"{'library' if a.lib else 'program'} {name}")
 
 def do_add(a):
     root = here()
     if a.path is not None:
-        spec = {"path": os.path.relpath(a.path, root.folder)}
+        spec = {"path": pathlib.Path(os.path.relpath(a.path, root.folder)).as_posix()}
     else:
         spec = {"git": a.git}
         spec |= {k: getattr(a, k) for k in packages.REFS if getattr(a, k)}
@@ -168,7 +170,7 @@ def do_add(a):
     try:
         install(Package(root.folder))
     except BaseException:
-        toml.write_text(before)
+        toml.write_text(before, newline="\n")
         raise
     say("Added", a.name)
 

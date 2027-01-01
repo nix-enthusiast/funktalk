@@ -57,7 +57,9 @@ Object subclass: Builtins [
         line := self readLine.
         line == self ifTrue: [System garbageCollect. line := self readLine].
         line == self ifTrue: [^ FileError signal: 'cannot read the line: not enough memory'].
-        ^ line
+        line isNil ifTrue: [^ nil].
+        line := line , (String with: Character lf).
+        ^ line lineFrom: 1 to: line size
     ]
     Builtins class >> sleep: seconds [ (Delay forMicroseconds: (seconds * 1000000) rounded) wait. ^ nil ]
 
@@ -946,9 +948,14 @@ String extend [
         [start <= self size] whileTrue: [
             end := start.
             [end <= self size and: [(self at: end) ~= Character lf]] whileTrue: [end := end + 1].
-            list add: (self copyFrom: start to: end - 1).
+            list add: (self lineFrom: start to: end).
             start := end + 1].
         ^ list
+    ]
+    "The line that ends with the line feed at end. Windows has a carriage return before it."
+    lineFrom: start to: end [
+        ^ self copyFrom: start to:
+            ((end > start and: [end <= self size and: [(self at: end - 1) = Character cr]]) ifTrue: [end - 2] ifFalse: [end - 1])
     ]
 ]
 "In FunkTalk these are atoms, written @red. The same name is always the same object."

@@ -142,7 +142,7 @@ def write_lock(folder, lock):
         text += "\n[[package]]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in
                                                [("name", name), ("git", git), ("ref", ref), ("commit", commit)])
     if not path.is_file() or path.read_text() != text:
-        path.write_text(text)
+        path.write_text(text, newline="\n")
 
 def find_library(name, user, lock):
     """The first file of the library that a file of the package `user` includes."""

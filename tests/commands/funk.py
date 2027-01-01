@@ -12,6 +12,9 @@ check("mistake, exit code", typed("nope").code, 1)
 check("save", typed('x = 5\n{ sleep(0.2); "awake" } & s\nsave("a.image")'), "")
 check("goes on", typed("[x, <- s]", "a.image"), '=> [5, "awake"]')
 
+write("ask.funk", "Main: { print([input(), input(), input(), input()]) }")
+check("input", funk("ask.funk", input="one\n\ntwo"), '["one", "", "two", nil]')
+
 CHILD = 'Main: { args = include("std").env.args; print("child", args); args.contains("bad") ? { error("oops") } }'
 write("child.funk", CHILD)
 write("c/disco.toml", '[package]\nname = "c"\n')
