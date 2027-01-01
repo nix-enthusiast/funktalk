@@ -2,8 +2,13 @@
 
 lexer = include("lexer.funk")
 
+CMP_POWER: { 50 }
+
 ## How strongly an operator holds on to what is next to it. Not in here: not an operator.
 POWER: { [
+  @or: 30,
+  @and: 40,
+  @"==": CMP_POWER(), @"!=": CMP_POWER(), @"<": CMP_POWER(), @">": CMP_POWER(), @"<=": CMP_POWER(), @">=": CMP_POWER(),
   @"+": 60, @"-": 60,
   @"*": 70, @"/": 70, @"//": 70, @"%": 70,
   @"^": 90
@@ -85,9 +90,31 @@ class Parser {
         op = self.take()
         right = self.expression(op == @"^" ? power - 5 ! power)
         left = Binary.init(line, op, left, right)
+        power == CMP_POWER() ? { left = self.chain(left) }
         power = self.power_here()
     })
 
     left
+  }
+
+  ## Goes on as long as there are more comparisons, and makes one Chain of them all.
+  chain: { self, first |
+    ops = [first.op]
+    values = [first.left, first.right]
+
+    { self.power_here() == CMP_POWER() }.while({
+      ops.add(self.take())
+      values.add(self.expression(CMP_POWER()))
+    })
+
+    $ops == 1 ? first ! Chain.init(first.line, ops, values)
+  }
+}
+
+class Chain {
+  init: { self, line, ops, values | self.line = line; self.ops = ops; self.values = values }
+  text: { self |
+    rest = [op in self.ops, value in self.values[2..] | " " + op.text + " " + value.text]
+    "(" + self.values[1].text + rest.join("") + ")"
   }
 }

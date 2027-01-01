@@ -15,7 +15,10 @@ CASES: { [
   ("powers, from right to left", ["2 ^ 3 ^ 2": "(^ 2 (^ 3 2))", "2 * 3 ^ 2 + 1": "(+ (* 2 (^ 3 2)) 1)",
                                   "2 ^ 3 ^ 2 ^ 1 * 4 - 1": "(- (* (^ 2 (^ 3 (^ 2 1))) 4) 1)"]),
   ("mistakes", ["1 +": "line 1: expected a value, found 'the end'", "(1 + 2": "line 1: expected ')', found 'the end'",
-                "1 2": "line 1: unexpected '2'"])
+                "1 2": "line 1: unexpected '2'"]),
+  ("comparisons and logic", ["1 + 2 == 3": "(== (+ 1 2) 3)", "a == 1 and b == 2 or c": "(or (and (== a 1) (== b 2)) c)"]),
+  ("comparisons in a row", ["1 < x < 3": "(1 < x < 3)", "(1 < x) < 3": "(< (< 1 x) 3)",
+                            "0 <= a + 1 < b * 2 and c": "(and (0 <= (+ a 1) < (* b 2)) c)"]),
 ] }
 
 Main: {
