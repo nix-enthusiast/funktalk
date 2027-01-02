@@ -1,0 +1,119 @@
+# Self-checking tests for errors, steps and processes: funk tests/core/errors.funk
+
+class Score {
+  init: { self | self.good = 0; self.bad = 0 }
+  check: { self, name, actual, expected |
+    actual == expected ? { self.good += 1 } ! {
+      self.bad += 1
+      printf("FAIL %s: got %q, wanted %q\n", name, actual, expected)
+    }
+  }
+}
+
+boom: { error("boom") }
+class TooHot is Error {
+  init: { self, degrees | self.degrees = degrees }
+  text: { self | "too hot: " + self.degrees }
+}
+class Burning is TooHot { }
+measure: { n | n > 60 ? { error(TooHot.init(n)) } ! n }
+cool: { f | f !> TooHot { e | e.degrees } }
+
+fact: { n | n < 2 ? 1 ! n * fact(n - 1) }
+
+test_errors: { s |
+  s.check("caught", { boom() } !> { e | e.text }, "boom")
+  s.check("value", { 1 } !> { e | 2 }, 1)
+  s.check("plain handler", { boom() } !> 0, 0)
+  s.check("no method", { nil.launch(1) } !> Bug { e | e.text }, "nil has no launch taking 1 value")
+  s.check("divide by zero", { 1 / 0 } !> { e | e.text }, "division by zero")
+  s.check("own error", measure(90) !> { e | [e.text, e.degrees] }, ["too hot: 90", 90])
+  s.check("described", measure(90) !> { e | e.description }, "TooHot: too hot: 90")
+  s.check("by kind", [cool({ measure(90) }), cool({ error(Burning.init(99)) })], [90, 99])
+  s.check("passed on", { cool({ 1 / 0 }) } !> { e | "outer " + e.text }, "outer division by zero")
+  s.check("wrapped", { boom() !> { e | error("setup: " + e.text) } } !> { e | e.text }, "setup: boom")
+  s.check("bugs get through", { { nil.foo } !> 0 } !> Bug { e | "bug" }, "bug")
+  s.check("everything", { nil.foo } !> Exception { e | 1 }, 1)
+  s.check("first that fits", { 1 / 0 } !> TooHot { 1 } !> ZeroDivide { 2 } !> { 3 }, 2)
+  s.check("falls to the last", boom() !> TooHot { 1 } !> ZeroDivide { 2 } !> { 3 }, 3)
+  s.check("kind after steps", { 90 } |> measure |> { v | v + 1 } !> TooHot { e | e.degrees }, 90)
+  s.check("kind on a call", measure(90) |> { v | v } !> TooHot { "hot" }, "hot")
+  s.check("cause", { boom() !> { e | error("setup") } } !> { e | [e.text, e.cause.text] }, ["setup", "boom"])
+  s.check("no cause", boom() !> { e | e.cause }, nil)
+  s.check("index", [1, 2][5] !> IndexError { e | e.text }, "no item 5, the size is 2")
+  s.check("text index", "abc"[7] !> IndexError { e | e.text }, "no item 7, the size is 3")
+  s.check("empty", [].first !> IndexError { 0 }, 0)
+  s.check("bad index", { [1]["a"] } !> Bug { e | e.text }, "an index must be a whole number, not \"a\"")
+  s.check("key", Dictionary.new()["x"] !> KeyError { 0 }, 0)
+  s.check("remove", [1].remove(4) !> KeyError { e | e.text }, "4 is not in here")
+  s.check("file", read("nope") !> FileError { "no file" }, "no file")
+  s.check("arithmetic", { 1 + nil } !> Bug { e | e.text }, "cannot do 1 + nil")
+  s.check("remainder", { 1.5 % "a" } !> Bug { e | e.text.size > 0 }, true)
+  s.check("block arguments", { { q | q }(1, 2) } !> Bug { e | e.text }, "this block takes 1 value, not 2")
+  s.check("compare", { "a" < 1 } !> Bug { e | e.text }, "cannot compare \"a\" with 1")
+  s.check("text order", ["a" < "b", "b" <= "a", "a" >= "a", "Z" > "a"], [true, false, true, false])
+  s.check("numbers", ["-12".number, " 3.5 ".number, "1.5e3".number, "25e-1".number], [-12, 3.5, 1500.0, 2.5])
+  s.check("not numbers", ["banana", "12abc", "", "1.", "-", "1 2"].map({ t | t.number !> NumberError { "no" } }),
+    ["no", "no", "no", "no", "no", "no"])
+  tries = 0
+  { tries = tries + 1; tries < 3 ? { boom() } } !> { e | e.retry() }
+  s.check("retry", tries, 3)
+  { boom() }.ensure({ tries = 9 }) !> { e | nil }
+  s.check("ensure", tries, 9)
+  s.check("catch a call", boom() !> { e | "got " + e.text }, "got boom")
+  risky = { boom() }
+  s.check("catch a variable", risky !> { e | 1 }, 1)
+  s.check("default", boom() !> 0, 0)
+}
+
+test_steps: { s |
+  s.check("step", { 4 } |> { v | v + 1 } !> { e | 0 }, 5)
+  s.check("steps", { 4 } |> { v | v + 1 } |> { v | v * 2 } !> { e | 0 }, 10)
+  s.check("no handler", { 4 } |> { v | v + 1 }, 5)
+  s.check("ignores the value", { 4 } |> { "ok" } !> { "bad" }, "ok")
+  s.check("ran, though false", { false } |> { "ran" } !> { "bad" }, "ran")
+  s.check("first fails", { boom() } |> { v | "ok" } !> { e | e.text }, "boom")
+  s.check("step fails", { 1 } |> { v | v / 0 } |> { v | "ok" } !> { e | e.text }, "division by zero")
+  s.check("recovers", { boom() } !> { e | 1 } |> { v | v + 1 } !> { e | 0 }, 2)
+  s.check("call as start", fact(3) |> { v | v + 1 } !> { e | 0 }, 7)
+  s.check("handler decides", boom() |> { "ok" } !> { e | e.text }, "boom")
+  s.check("named steps", { 3 } |> fact |> { v | v + 1 } !> 0, 7)
+  { found = 1 } |> { v | seen = v } !> { e | nil }
+  s.check("shares names", [found, seen], [1, 1])
+  over = { 2 }
+    |> { v | v * 3 }
+    !> { e | 0 }
+  s.check("steps over lines", over, 6)
+  s.check("error in handler", { { boom() } !> { e | error("again") } } !> { e | e.text }, "again")
+}
+
+test_processes: { s |
+  { 6 * 7 } & job
+  s.check("result", <- job, 42)
+  { me |
+    sum = 0
+    { (n = <- me) != "stop" }.while({ sum = sum + n })
+    sum -> me
+  } & adding
+  1 -> adding
+  2 -> adding
+  "stop" -> adding
+  got <- adding
+  s.check("conversation", got, 3)
+  { sleep(0.02); "slow" } & slow
+  { "fast" } & fast
+  s.check("both ran", [<- slow, <- fast], ["slow", "fast"])
+  { me | { x = <- me; x != nil }.while({ x * 10 -> me }) } & net
+  7 -> net
+  s.check("over a channel", { 1 + <- net } |> { v | v ^ 2 } |> { v | v } !> { e | 0 }, 5041)
+  s.check("ended", { <- job } !> { e | e.text }, "nothing to receive, the process has ended")
+}
+
+Main: {
+  s = Score.init()
+  test_errors(s)
+  test_steps(s)
+  test_processes(s)
+  print(s.good, "passed,", s.bad, "failed")
+  s.bad > 0 ? { System.exit(1) }
+}

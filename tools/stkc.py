@@ -22,7 +22,7 @@ import argparse, pathlib, re, struct, sys
 FUNK = (".funk", ".stk")        # the second is its old name
 
 EDEN = 16384                    # as in vm/build.sh
-LEAST_ROOM = 49152              # a full GC needs 16 KB for itself, the rest is for data
+LEAST_ROOM = 88064              # the VM keeps 54 KB for deep recursion and a full GC needs 32 KB
 
 class CompileError(Exception):
     pass

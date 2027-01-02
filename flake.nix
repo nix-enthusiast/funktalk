@@ -105,7 +105,11 @@
           nativeBuildInputs = basics pkgs;
           __darwinAllowLocalNetworking = true; # two tests start a server on localhost
           dontConfigure = true;
-          buildPhase = "python3 tests/run.py";
+          # Zola wants certificates when it starts, though it loads nothing, and a sandbox has none
+          buildPhase = ''
+            export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+            python3 tests/run.py
+          '';
           installPhase = "touch $out";
         };
 
