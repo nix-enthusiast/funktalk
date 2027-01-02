@@ -309,7 +309,7 @@ class Parser:
     # -- expressions
 
     def expr(self, level=0):
-        line = self.t.line
+        line, start = self.t.line, self.i
         if self.accept("not"):
             e = Node("unary", line, sel="not", value=self.expr(NOT))
         elif self.accept("-"):
@@ -318,10 +318,11 @@ class Parser:
             e = Node("lit", line, value=-v.value) if number else Node("unary", line, sel="negated", value=v)
         elif self.accept("<-"):
             e = Node("receive", line, source=self.expr(NEGATE))
-        elif self.at(".."):
+        elif self.at("..") and level < RANGE:
             e = self.range(None)
         else:
             e = self.postfix(self.primary())
+        bare = self.toks[start].text == ".."            # a range without ( ), whose end was read already
         while not self.ended():
             line, op = self.t.line, self.t.text
             if op == "?" and level <= CHOICE:
@@ -352,10 +353,10 @@ class Parser:
             elif op == ".." and self.t.kind == "op" and RANGE > level:
                 if e.kind == "range":
                     self.fail("a range has one '..'. The step goes after a colon: 1..10:2")
-                e = self.range(e)
-            elif self.t.kind in ("op", "ident") and op in BINARY and BINARY[op][0] > level:
+                e, bare = self.range(e), True
+            elif self.t.kind in ("op", "ident") and op in BINARY and BINARY[op][0] > level and not (bare and BINARY[op][0] > RANGE):
                 self.take()
-                power = BINARY[op][0]
+                power, bare = BINARY[op][0], False
                 e = Node("binary", line, op=op, left=e, right=self.expr(power - 1 if op == "^" else power))
                 if power == 50:
                     e = self.chain(e)
@@ -378,7 +379,8 @@ class Parser:
     def range(self, start):
         """a..b, a.., ..b and .., each with :step or without"""
         line, end, step = self.expect("..").line, None, None
-        if not self.ended() and not self.at(")", "]", "}", "|", ",", ";", ":", "?", "!", "|>", "!>", "->", "&", "==", "!=", "is", "and", "or"):
+        t = self.t
+        if not self.ended() and (t.text in ("-", "<-", "$", "(", "[", "{") if t.kind == "op" else t.text not in ("and", "or", "xor", "is")):
             end = self.expr(RANGE)
         if self.at(":") and not self.ended():
             self.take()
@@ -586,10 +588,9 @@ class Scope:
             s = s.parent
         return s
     def declare(self, name):
-        s = self
-        while s.shared:
-            s = s.parent
-        s.temps.append(name)
+        if self.shared:
+            return self.parent.declare(name)
+        self.temps.append(name)
     def visible(self):
         return set(self.params) | set(self.temps) | (self.parent.visible() if self.parent else set())
 

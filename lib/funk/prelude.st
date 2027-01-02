@@ -275,8 +275,9 @@ Exception extend [
     description [
         | kind text |
         kind := self class name asString.
-        text := self text.
-        ^ text = kind ifTrue: [kind] ifFalse: [kind , ': ' , text]
+        ^ [text := self text.
+            text = kind ifTrue: [kind] ifFalse: [kind , ': ' , text]]
+                on: Exception do: [:e | kind , ', and its text failed: ' , e messageText]
     ]
 ]
 
@@ -1427,6 +1428,7 @@ Object subclass: Channel [
  image, which then continues right here, with everything still in place."
 Object subclass: Repl [
     Repl class >> loop [
+        Channel startUp.
         [true] whileTrue: [
             self run.
             self snapshot == true
