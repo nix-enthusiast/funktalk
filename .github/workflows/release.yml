@@ -1,0 +1,79 @@
+name: Release
+# A tag such as v0.1.0 makes a draft of a release with everything in it. Started by hand,
+# this only builds, and keeps the files with the run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  programs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --managed-python release/pack.py "$VERSION"
+      - name: Do they run where no wasmtime is installed?
+        run: FUNK_BIN=$(echo dist/*/) uv run --managed-python --no-project --python 3.13 tests/run.py core/ std/ funkc/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: funktalk-${{ matrix.os }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+          compression-level: 0
+  documents:
+    # The specification, and the VM for whoever wants only that
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: nix build .#spec --print-build-logs
+      - run: |
+          version=${VERSION#v}
+          mkdir -p dist "vm/funktalk-$version-vm"
+          cp result/funktalk.pdf "dist/funktalk-$version-specification.pdf"
+          cp LICENSE THIRD-PARTY.md vm/prebuilt/*.wasm vm/prebuilt/tiny.image "vm/funktalk-$version-vm"
+          tar czf "dist/funktalk-$version-vm.tar.gz" -C vm "funktalk-$version-vm"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: funktalk-documents
+          path: dist
+          compression-level: 0
+  release:
+    if: github.ref_type == 'tag'
+    needs: [tests, programs, documents]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - working-directory: dist
+        run: |
+          sha256sum funktalk-* > SHA256SUMS
+          # It is already there if it was made on the website, which makes the tag too
+          gh release view "$VERSION" > /dev/null 2>&1 ||
+            gh release create "$VERSION" --verify-tag --draft --title "FunkTalk ${VERSION#v}" --generate-notes --notes '`funk` and `disco` need nothing else installed, except git for libraries from git. Unpack the one for your system and keep the folder together.
+
+          On macOS, a browser marks what it downloads, and macOS then refuses to open it. `xattr -dr com.apple.quarantine` and the name of the folder removes the mark.
+          '
+          gh release upload "$VERSION" ./* --clobber

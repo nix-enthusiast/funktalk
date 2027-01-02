@@ -3,8 +3,9 @@ import os, pathlib, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests/data"
-FUNK = [sys.executable, str(ROOT / "tools/funk.py")]
-DISCO = [sys.executable, str(ROOT / "tools/disco.py")]
+PACKED = os.environ.get("FUNK_BIN")          # a folder with the programs of release/pack.py
+FUNK = [os.path.join(PACKED, "funk")] if PACKED else [sys.executable, str(ROOT / "tools/funk.py")]
+DISCO = [os.path.join(PACKED, "disco")] if PACKED else [sys.executable, str(ROOT / "tools/disco.py")]
 sys.path.insert(0, str(ROOT / "tools"))
 
 passed = failed = 0

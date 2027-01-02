@@ -1,6 +1,7 @@
 # Built
 /result
 /result-*
+/dist/
 target/
 __pycache__/
 

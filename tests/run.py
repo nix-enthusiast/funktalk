@@ -7,7 +7,9 @@
 
 Every .funk, .st and .py file in a folder here is a test, so a new one needs no list. It
 passes if its exit code is 0, and its last line is shown. Each runs in an empty folder of its
-own. tests/data/ has files that tests use."""
+own. tests/data/ has files that tests use.
+
+With FUNK_BIN=folder they test the funk and disco in there, such as those of release/pack.py."""
 import argparse, concurrent.futures, os, pathlib, subprocess, sys, tempfile, time
 
 if sys.version_info < (3, 11):      # such as Apple's. The Nix shell knows a better one
@@ -27,13 +29,19 @@ def name(path):
     return path.relative_to(HERE).with_suffix("").as_posix()
 
 def run(path):
-    command = [path] if path.suffix == ".py" else [HERE.parent / "tools/funk.py", path]
+    packed = os.environ.get("FUNK_BIN")
+    if path.suffix == ".py":
+        command = [sys.executable, path]
+    elif packed:
+        command = [pathlib.Path(packed, "funk"), path]
+    else:
+        command = [sys.executable, HERE.parent / "tools/funk.py", path]
     with tempfile.TemporaryDirectory(prefix="funk-test-", ignore_cleanup_errors=True) as folder:
         folder = os.path.realpath(folder)
         env = os.environ | {"HOME": folder, "PYTHONPATH": str(HERE), "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         start = time.monotonic()
         try:
-            r = subprocess.run([sys.executable, *map(str, command)], cwd=folder, env=env, timeout=LONGEST,
+            r = subprocess.run([*map(str, command)], cwd=folder, env=env, timeout=LONGEST,
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             code, out = r.returncode, r.stdout
         except subprocess.TimeoutExpired as e:
@@ -46,6 +54,8 @@ def main():
     ap.add_argument("-l", "--list", action="store_true", help="only show the names of the tests")
     ap.add_argument("-j", "--jobs", type=int, default=min(os.cpu_count() or 1, 8), help="how many at the same time")
     a = ap.parse_args()
+    if "FUNK_BIN" in os.environ:        # the tests run in other folders
+        os.environ["FUNK_BIN"] = os.path.abspath(os.environ["FUNK_BIN"])
     sys.stdout.reconfigure(encoding="utf-8")
     chosen = [t for t in tests() if not a.words or any(w in name(t) for w in a.words)]
     if not chosen:

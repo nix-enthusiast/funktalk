@@ -73,6 +73,14 @@
           vmSource = opensmalltalk-vm;
         };
 
+      # The specification as a PDF
+      makeSpec =
+        pkgs:
+        pkgs.runCommand "funktalk-specification" { nativeBuildInputs = [ pkgs.asciidoctor ]; } ''
+          mkdir $out
+          bash ${./spec}/build.sh $out/funktalk.pdf
+        '';
+
       app = pkgs: name: description: {
         type = "app";
         program = "${makeFunktalk pkgs}/bin/${name}";
@@ -214,6 +222,7 @@
         funktalk = makeFunktalk pkgs;
         ide = makeIde pkgs;
         vm = makeVM pkgs;
+        spec = makeSpec pkgs;
       });
 
       apps = forAll (pkgs: rec {

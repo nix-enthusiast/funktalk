@@ -20,6 +20,7 @@ the [README](../README.md) and the [language](language.md).
     website/    the console, a server for it, and the whole website for GitHub Pages
       wiki/     how the pages look, for Zola. Their texts come from docs/
     spec/       what the language is, exactly: a book in AsciiDoc, and the grammar
+    release/    packs funk and disco for those without Python and wasmtime
     nix/  docs/  examples/  tests/
 
 ## Getting started
@@ -51,13 +52,32 @@ kept in git, in `vm/prebuilt`. After a change in `vm/`:
 ## The specification
 
 `spec/funktalk.adoc` says what a program means, and `spec/grammar.ebnf` what it looks like.
-`nix develop .#spec -c spec/build.sh` makes `spec/funktalk.pdf` out of them. Whoever changes
+`nix build .#spec` makes `result/funktalk.pdf` out of them. While writing,
+`nix develop .#spec -c spec/build.sh` is quicker and makes `spec/funktalk.pdf`. Whoever changes
 the language changes them too, and the tests notice if not:
 
 - `tests/compiler/specification.py` types every example into the prompt.
 - `tests/compiler/grammar.py` asks the grammar and the compiler about every `.funk` file, and about
   thousands of programs with a random mistake. `PYTHONPATH=tests tests/compiler/grammar.py 5 100000`
   tries more of them, and others.
+
+## Releases
+
+    git tag -s v0.1.0 -m "FunkTalk 0.1.0"
+    git push origin v0.1.0
+
+`.github/workflows/release.yml` then runs all tests, builds everything, and makes a draft of a
+release on GitHub that only you see until you publish it. In it are:
+
+- `funk` and `disco` for Linux, macOS and Windows, which need no Python and no wasmtime. They are
+  the same Python files, packed by `release/pack.py` with both.
+- the specification as a PDF
+- the two VMs and `tiny.image`
+
+To see whether it all still builds, start "Release" by hand under Actions: that keeps the files
+with the run and releases nothing. To pack the programs for your own system:
+
+    nix shell nixpkgs#uv -c uv run --managed-python release/pack.py 0.1.0
 
 ## How it fits together
 
