@@ -35,6 +35,43 @@ jobs:
             dist/*.zip
           if-no-files-found: error
           compression-level: 0
+  image:
+    # The container, for both kinds of machines. Only the job "release" publishes it
+    needs: programs
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: amd64 }
+          - { os: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: funktalk-${{ matrix.os }}
+          path: dist
+      - run: |
+          mkdir context
+          tar xzf dist/*.tar.gz -C context --strip-components=1
+          docker build --pull -t funktalk:${{ matrix.arch }} -f release/Containerfile \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=${VERSION#v}" \
+            --label "org.opencontainers.image.licenses=BSD-3-Clause AND MIT" context
+          docker images funktalk
+      - name: Do funk, disco, git and the network work in it?
+        run: |
+          [ "$(echo '[1, 2, 3].map({ n | n * n })' | docker run --rm -i funktalk:${{ matrix.arch }})" = "=> [1, 4, 9]" ]
+          docker run --rm funktalk:${{ matrix.arch }} sh -ec "
+            disco new hello
+            cd hello
+            disco run
+            git ls-remote https://github.com/$GITHUB_REPOSITORY HEAD"
+      - run: docker save funktalk:${{ matrix.arch }} | gzip > image-${{ matrix.arch }}.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.arch }}
+          path: image-${{ matrix.arch }}.tar.gz
+          compression-level: 0
   documents:
     # The specification, and the VM for whoever wants only that
     runs-on: ubuntu-latest
@@ -55,17 +92,24 @@ jobs:
           compression-level: 0
   release:
     if: github.ref_type == 'tag'
-    needs: [tests, programs, documents]
+    needs: [tests, programs, image, documents]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: funktalk-*
           path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          path: images
           merge-multiple: true
       - working-directory: dist
         run: |
@@ -77,3 +121,16 @@ jobs:
           On macOS, a browser marks what it downloads, and macOS then refuses to open it. `xattr -dr com.apple.quarantine` and the name of the folder removes the mark.
           '
           gh release upload "$VERSION" ./* --clobber
+      - name: Publish the container
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          version=${VERSION#v}
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for arch in amd64 arm64; do
+            docker load -i "images/image-$arch.tar.gz"
+            docker tag "funktalk:$arch" "$image:$version-$arch"
+            docker push "$image:$version-$arch"
+          done
+          tags=(-t "$image:$version")
+          case $version in *-*) ;; *) tags+=(-t "$image:latest") ;; esac     # 0.2.0-rc1 is not the latest
+          docker buildx imagetools create "${tags[@]}" "$image:$version-amd64" "$image:$version-arm64"

@@ -74,6 +74,10 @@ release on GitHub that only you see until you publish it. In it are:
 - the specification as a PDF
 - the two VMs and `tiny.image`
 
+The container goes to `ghcr.io/nix-enthusiast/funktalk` right away, without waiting for you to
+publish the draft. It is `release/Containerfile`: Wolfi, a small Linux with glibc, with `funk`,
+`disco`, git and `apk` for whoever builds on top of it.
+
 To see whether it all still builds, start "Release" by hand under Actions: that keeps the files
 with the run and releases nothing. To pack the programs for your own system:
 

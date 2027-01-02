@@ -1,0 +1,18 @@
+# funk and disco in a container, with git and a package manager to build on top of:
+#
+#   FROM ghcr.io/nix-enthusiast/funktalk
+#   RUN apk add curl
+#
+# Needs the folder that release/pack.py makes on Linux, as the folder to build in:
+#
+#   podman build -t funktalk -f release/Containerfile dist/funktalk-0.1.0-x86_64-linux
+#
+# Wolfi has glibc, which the programs need and Alpine has not, and its git comes without Perl.
+FROM cgr.dev/chainguard/wolfi-base:latest
+# libgcc is for wasmtime, zlib for the start of funk, and terminfo for the arrow keys at the prompt
+RUN apk upgrade --no-cache && apk add --no-cache git libgcc ncurses-terminfo-base zlib
+COPY . /opt/funktalk/
+RUN mkdir -p /usr/local/bin && ln -s /opt/funktalk/funk /opt/funktalk/disco /usr/local/bin/
+ENV LANG=C.UTF-8
+WORKDIR /work
+CMD ["funk"]
