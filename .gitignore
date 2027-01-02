@@ -13,3 +13,4 @@ opensmalltalk-vm/
 
 .direnv/
 .DS_Store
+spec/funktalk.pdf

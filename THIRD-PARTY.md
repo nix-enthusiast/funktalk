@@ -179,11 +179,13 @@ Thanks to GitHub for the logo, and for a free home for the code, the tests and t
 <https://unsplash.com/photos/tm3opN8Azi4>, under the Unsplash License
 (<https://unsplash.com/license>). It is not under FunkTalk's license.
 
-`website/wiki/static/fonts/` has parts of these fonts:
+`website/wiki/static/fonts/` and `spec/resources/fonts/` have these fonts, or parts of them:
 
 - Source Serif 4, Copyright 2014 The Source Serif 4 Project Authors
   (<https://github.com/adobe-fonts/source-serif>), under the SIL Open Font License 1.1
-- IBM Plex Mono, Copyright © 2017 IBM Corp. with Reserved Font Name "Plex", under the same license
+- IBM Plex Mono and IBM Plex Sans, Copyright © 2017 IBM Corp. with Reserved Font Name "Plex", under the same license
+- Inconsolata, Copyright 2006 The Inconsolata Project Authors (<https://github.com/googlefonts/Inconsolata>),
+  under the same license
 - Material Symbols, Copyright Google LLC (<https://github.com/google/material-design-icons>), under
   the Apache License 2.0, <https://www.apache.org/licenses/LICENSE-2.0>. Only the icons that the
   website uses are left.

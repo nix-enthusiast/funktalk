@@ -1,0 +1,87 @@
+# tag::words[]
+Name      = Letter { Letter | Digit } ;
+Letter    = "A" … "Z" | "a" … "z" | "_" | ? any other letter of Unicode ? ;
+Digit     = "0" … "9" ;
+Digits    = Digit { Digit | "_" } ;
+# end::words[]
+# tag::numbers[]
+Number    = Float | Whole ;
+Float     = Digits "." Digit { Digit } [ Exponent ] | Digits Exponent ;
+Exponent  = "e" [ "+" | "-" ] Digit { Digit } ;
+Whole     = ( "0x" | "0o" | "0b" | Digits "r" ) Figure { Figure } | Digits ;
+Figure    = Digit | "A" … "Z" | "a" … "z" | "_" ;
+# end::numbers[]
+# tag::texts[]
+Text      = Quoted | Raw ;
+Quoted    = '"' { Escape | ? any character but " and \ ? } '"' ;
+Escape    = "\" ( "n" | "t" | "r" | "0" | "e" | '"' | "\" | ? the end of a line ? ) ;
+Raw       = "'" { ? any character but ' ? } "'" ;
+Atom      = "@" ( Name | Text ) ;
+# end::texts[]
+# tag::program[]
+Program    = { NewLine } { Definition { NewLine } } ;
+Definition = Class | Function | Include ;
+Function   = Name ":" Block ;
+Include    = Name "=" Name [ "(" Text ")" ] { "." Word } ;
+# end::program[]
+# tag::class[]
+Class      = "class" Name [ "is" Path ] { NewLine }
+             "{" { NewLine } { Method { NewLine } } "}" ;
+Method     = Selector ":" Block ;
+Selector   = Name [ "=" ] | "[" "]" [ "=" ] | Operator ;
+Operator   = "+" | "-" | "*" | "/" | "//" | "%" | "^" | "<<" | ">>"
+           | "==" | "!=" | "<" | ">" | "<=" | ">=" ;
+Path       = Name { "." Word } ;
+# end::class[]
+# tag::block[]
+Block      = "{" [ { NewLine } [ Parameters ] "|" ] { End }
+             [ Statement { End { End } Statement } { End } ] "}" ;
+End        = ";" | NewLine ;
+Parameters = Parameter { "," Parameter } [ "," ] ;
+Parameter  = Name | "self" | "super" ;
+# end::block[]
+# tag::statement[]
+Statement  = "return" [ Expression ]
+           | Expression "->" Expression
+           | Expression "&" [ Name ]
+           | Value ;
+Value      = Name "<-" Expression
+           | Expression [ ( "=" | Update ) Expression ] ;
+Update     = "+=" | "-=" | "*=" | "/=" | "//=" | "%=" | "^=" | "<<=" | ">>=" ;
+# end::statement[]
+# tag::expression[]
+Expression = Choice ;
+Choice     = Steps [ "?" Steps [ "!" Choice ] ] ;
+Steps      = Or { "|>" Or | "!>" Path Block | "!>" Or } ;
+Or         = Xor { "or" Xor } ;
+Xor        = And { "xor" And } ;
+And        = Not { "and" Not } ;
+Not        = "not" Not | Comparison ;
+Comparison = Range { ( "==" | "!=" | "<" | ">" | "<=" | ">=" | "is" ) Range } ;
+Range      = ".." Limits | Shift [ ".." Limits ] ;
+Limits     = [ Shift ] [ ":" Shift ] ;
+Shift      = Sum { ( "<<" | ">>" ) Sum } ;
+Sum        = Product { ( "+" | "-" ) Product } ;
+Product    = Operand { ( "*" | "/" | "//" | "%" ) Operand } ;
+Operand    = "not" Not | "-" Operand | "<-" Operand | Power ;
+Power      = Postfix [ "^" Operand ] ;
+# end::expression[]
+# tag::primary[]
+Postfix    = Primary { "." Word [ "(" Arguments ")" ]
+                     | "(" Arguments ")"
+                     | "[" Expression [ "," ] "]" } ;
+Arguments  = [ Argument { "," Argument } [ "," ] ] ;
+Argument   = [ Word ":" ] Expression ;
+Primary    = Number | Text | Atom | "true" | "false" | "nil" | "self" | "super"
+           | "$" Postfix | Name | Block | Tuple | "(" Value ")"
+           | Comprehension | Map | List ;
+Tuple      = "(" Value "," Expression { "," Expression } [ "," ] ")" ;
+List       = "[" [ Expression { "," Expression } [ "," ] ] "]" ;
+Map        = "[" ":" "]" | "[" Pair { "," Pair } [ "," ] "]" ;
+Pair       = Expression ":" Expression ;
+# end::primary[]
+# tag::comprehension[]
+Comprehension = "[" Source { "," Source } "|" Expression "]" ;
+Source     = Pattern "in" Expression ;
+Pattern    = Name | "(" Pattern { "," Pattern } [ "," ] ")" ;
+# end::comprehension[]

@@ -1,0 +1,1110 @@
+:doctype: book
+
+:toc: macro
+:toc-title: Table of Contents
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 3
+
+:source-highlighter: rouge
+:rouge-style: funktalk
+
+:revnumber: 0.1
+:revremark: Draft
+:revdate: 02-01-2027
+:author: Nix Enthusiast
+:email: nix-enthusiast@nesys.dev
+:subject: Language Reference and Formal Specification of the FunkTalk Programming Language
+
+= FunkTalk Programming Language Specification
+
+[preface]
+== Preamble
+
+// This page is yours, as in Prodrom: how FunkTalk came to be, and whom you want to thank.
+// Until then it only says what the document is.
+
+FunkTalk is a small language in which everything is a block, on a Smalltalk virtual machine. This
+document says what a FunkTalk program is and what it does, exactly enough to write another compiler
+for it. The first one that needs it is `funkc`, the FunkTalk compiler written in FunkTalk.
+
+To learn the language, https://nix-enthusiast.github.io/funktalk/portals/tour/[the tour] is the better
+place.
+
+toc::[]
+
+== About This Document
+
+=== How to Read It
+(((Bug)))(((Rejected)))Three words have a fixed meaning here:
+
+Rejected:: The compiler refuses the program, and says on which line and why. Nothing of it runs.
+A Bug:: The program runs until it gets there. Then a `Bug` is raised, see <<errors>>.
+Unspecified:: Anything may be the result, and it may change. Programs should not depend on it.
+
+What is neither described here nor called unspecified is a gap in this document.
+
+[[sessions]]
+=== Examples
+Examples show a prompt. A line after `>` was typed, a line after `.` continues it, and the rest is the
+answer. `\=>` stands before the value of the last statement, unless that is `nil`.
+
+[source%unbreakable,funk]
+----
+> double: { x | x * 2 }
+> double(21)
+=> 42
+> 1 + nil
+Bug: cannot do 1 + nil
+----
+
+The tests of FunkTalk type every example in this document into the real prompt and compare the answers.
+
+=== Grammar
+(((Grammar)))Grammar is written like this:
+
+[%unbreakable,cols="1,3"]
+|===
+| Notation | Meaning
+
+| `"if"` | exactly these characters
+| `A B` | first `A`, then `B`
+| `A \| B` | `A`, or else `B`. The first one that fits is taken
+| `[ A ]` | `A` or nothing
+| `{ A }` | `A` any number of times, also never
+| `+"a" ... "z"+` | one character of this range
+| `? words ?` | described in words
+|===
+
+<<grammar>> has the whole grammar in one place. The tests compare it with the compiler: both have to
+agree on every program of the repository, and on thousands of programs with a random mistake in them.
+
+
+== Words and Signs
+
+A program is text in UTF-8. The compiler cuts it into words, signs, numbers, texts and atoms, and always
+takes the longest one that fits. Spaces and tabs only separate them.
+
+=== Comments
+(((Comments)))(((Doc comments)))A `\#` outside a text starts a comment, which goes to the end of the line.
+
+Lines that begin with `\##` right above a definition are its *doc comment*. `help` shows them. Otherwise
+they are comments like any other.
+
+[source%unbreakable,funk]
+----
+> ## Twice as much.
+. double: { x | x * 2 }     # an ordinary comment
+> help(double)
+double(x)                Twice as much.
+----
+
+=== Names
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=words]
+----
+
+(((Names)))(((Reserved words)))Upper and lower case are different. These words are reserved and cannot be a name:
+
+[source%unbreakable]
+----
+and   class   false   is   nil   not   or   return   self   super   true   xor
+----
+
+After a `.` they are ordinary words again, so `x.class` is a message. `Word` in the grammar means a name
+or a reserved word. `in` is not reserved, it only means something in a comprehension (<<comprehensions>>).
+
+[[lines]]
+=== Lines
+(((Lines)))(((Semicolon)))The end of a line ends a statement. So does a `;`. In the grammar this is `NewLine`, and the end of a
+line only counts as one if all of this is true:
+
+. Before it stands something that can end a statement: a name, a number, a text, an atom, one of `nil`,
+  `true`, `false`, `self`, `super` and `return`, or one of `)` `]` `}` `&` and `..`.
+. The next line does not begin with `.`, `?`, `!`, `|>`, `!>`, `and`, `or` or `xor`.
+. It is not inside `( )` or `[ ]`. A block inside of these starts anew: in it, lines count again.
+
+[source%unbreakable,funk]
+----
+> total = 1 +
+.   2
+. total
+=> 3
+> [3, 1, 2]
+.   .sorted
+.   .map({ x | x * 10 })
+=> [10, 20, 30]
+----
+
+The `(` of a call and the `[` of an index have to be on the same line as what stands before them. This
+is also true inside brackets.
+
+=== Numbers
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=numbers]
+----
+
+(((Numbers)))(((Radix)))`_` can stand between digits and means nothing. `0x`, `0o` and `0b` are for the bases 16, 8 and 2. `36rFUNK`
+is a number in base 36, and every base from 2 to 36 works like this. Letters are digits from 10 to 35, in
+either case. A digit that is too big for the base is rejected.
+
+[source%unbreakable,funk]
+----
+> [1_000, 0xff, 0o17, 0b101, 16rFF, 36rfunk]
+=> [1000, 255, 15, 5, 255, 739568]
+> [3.14, 1.5e-3, 2e3]
+=> [3.14, 0.0015, 2000.0]
+> 0b102
+2 is no digit in base 2
+----
+
+There are no negative numbers in the grammar. `-5` is the operator `-` and the number `5`.
+
+=== Texts and Atoms
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=texts]
+----
+
+(((Texts)))(((Escapes)))(((Atoms)))In `+"..."+` a `\` starts an escape. All others than these are rejected:
+
+[%unbreakable,cols="1,3,1,3"]
+|===
+| Escape | Means | Escape | Means
+
+| `\n` | new line | `\"` | `"`
+| `\t` | tab | `\\` | `\`
+| `\r` | carriage return | `\0` | the character 0
+| `\e` | escape, 27 | `\` and a new line | nothing, the text goes on
+|===
+
+`+'...'+` is raw: everything in it stands for itself, and it cannot contain a `'`. Both kinds give the same
+value, and both may go over several lines.
+
+An atom is an `@` and a name. If it is not a name, it needs quotes: `@"two words"`.
+
+[source%unbreakable,funk]
+----
+> "C:\\new" == 'C:\new'
+=> true
+> [@red, @"two words"]
+=> [@red, @"two words"]
+----
+
+
+== Values
+(((Objects)))(((Messages)))Every value is an object, and everything that is done with one is a *message* to it. An object belongs to
+a class, which decides what its messages do. A message that the class does not know is a Bug.
+
+[%unbreakable,cols="2,3,4"]
+|===
+| Kind | Written | Can it change?
+
+| nothing | `nil` | no
+| Boolean | `true`, `false` | no
+| whole number, float | `42`, `4.2` | no
+| text | `"hi"`, `'hi'` | no
+| atom | `@red` | no
+| list | `[1, 2]` | yes, and it can grow
+| tuple | `(1, 2)` | no
+| map | `["a": 1]` | yes, and it can grow
+| range | `1..10:2` | no
+| block | `{ x \| x }` | no, but the variables in it can
+| object of a class | `Dog.init("Rex")` | its fields can
+| process | `+{ ... } & name+` | it lives
+|===
+
+Variables, fields, lists and maps hold *references*. To assign or to pass a value never copies it.
+
+[source%unbreakable,funk]
+----
+> a = [1, 2]; b = a
+. b.add(3)
+. a
+=> [1, 2, 3]
+----
+
+[[equality]]
+=== Equal and the Same
+(((Equality)))(((Identity)))`==` asks whether two values are equal, `is` whether they are the very same object.
+
+* Numbers are equal if they have the same value, `1 == 1.0`.
+* Texts are equal if they have the same code points, atoms if they have the same name. A text and an atom
+  are never equal.
+* Lists, tuples and ranges are equal if they are of the same kind and have equal items in the same order.
+* Maps are equal if they have the same keys with equal values. The order does not matter.
+* Everything else is only equal to itself, unless its class defines `==`.
+
+`nil`, Booleans and atoms with the same name are always the same object. Whether two equal numbers or two
+equal texts are the same object is unspecified.
+
+[source%unbreakable,funk]
+----
+> [1 == 1.0, [1, 2] == [1, 2], (1, 2) == [1, 2], @a == "a"]
+=> [true, true, false, false]
+> ["a": 1, "b": 2] == ["b": 2, "a": 1]
+=> true
+> [[] is [], @a is @a]
+=> [false, true]
+----
+
+=== Numbers
+(((Whole numbers)))(((Floats)))Whole numbers have no limit but the memory. Floats are IEEE 754 numbers with 64 bits.
+
+`+` `-` `*` of two whole numbers is a whole number. With a float the result is a float. `/` is a whole
+number if it divides evenly, and a float otherwise.
+
+`//` rounds down and answers a whole number. `%` is what is left, so its sign is that of the right side:
+
+[source%unbreakable]
+----
+a == (a // b) * b + a % b
+----
+
+[source%unbreakable,funk]
+----
+> [8 / 2, 7 / 2, 7 // 2, -7 // 2, -7 % 3, 7 % -3]
+=> [4, 3.5, 3, -4, 2, -2]
+> [7.5 // 2, 7.5 % 2]
+=> [3, 1.5]
+> [2 ^ 100, 2 ^ -1]
+=> [1267650600228229401496703205376, 0.5]
+> 1.0 / 0
+ZeroDivide: division by zero
+----
+
+`<<` and `>>` move the bits of a whole number. `>>` keeps the sign and rounds down. `and`, `or`, `xor` and
+`not` on whole numbers work on the bits of their two's complement, as if it went on forever to the left.
+
+[source%unbreakable,funk]
+----
+> [1 << 70, -5 >> 1]
+=> [1180591620717411303424, -3]
+> [6 and 3, 6 or 3, 6 xor 3, not 5]
+=> [2, 7, 5, -6]
+----
+
+=== Texts
+(((Letters)))(((Unicode)))A text is a sequence of code points. Its items are *letters* as a person sees them, extended grapheme
+clusters in the words of Unicode. Size, index and loops count these.
+
+[source%unbreakable,funk]
+----
+> t = "çay"
+. [$t, t[1], t[2..]]
+=> [3, "ç", "ay"]
+> [x in "abc" | x.upper]
+=> ["A", "B", "C"]
+----
+
+`+` with a text on the left joins. The right side can be anything, its `text` is taken. With a text only
+on the right side it is a Bug.
+
+[source%unbreakable,funk]
+----
+> "a" + 1 + nil
+=> "a1nil"
+> 1 + "a"
+Bug: cannot do 1 + "a"
+----
+
+`<` and the other comparisons go by the bytes of the two texts.
+
+=== Lists, Tuples and Ranges
+(((Lists)))(((Tuples)))(((Ranges)))(((Index)))The first item has the index 1. An index that does not exist is an `IndexError`. There are no indexes from
+the end.
+
+A *list* can change: `list[i] = x` replaces an item that is there, and `add` makes it longer.
+
+A *tuple* has at least two values and never changes. `(a)` is not a tuple, but `a`.
+
+A *range* `a..b:step` has the values `a`, `a + step`, and so on, up to and including `b`. The step is 1 if
+there is none. If `b` is already passed in the beginning, the range is empty. A step of 0 is a Bug. Without
+`b` the range never ends, and everything that needs its end is a Bug. Without `a` it begins at 1, or at
+the end of what it is used on if the step is negative.
+
+With a range as index, lists, tuples and texts answer a part of themselves. It is a new object.
+
+[source%unbreakable,funk]
+----
+> list = [10, 20, 30, 40]
+. [list[2], list[2..3], list[3..], list[..:-1], list[1..:2]]
+=> [20, [20, 30], [30, 40], [40, 30, 20, 10], [10, 30]]
+> list[5]
+IndexError: no item 5, the size is 4
+> [(1..3).asList(), (3..1).asList(), (3..1:-1).asList()]
+=> [[1, 2, 3], [], [3, 2, 1]]
+> (1, 2)[1] = 3
+Bug: a tuple cannot be changed, but you can make a new one
+> (1..).size
+Bug: 1.. never ends. Loop with for, or use take(n)
+----
+
+=== Maps
+(((Maps)))A map has one value for each key, in the order in which the keys came first. Keys are compared with `==`
+and the kind of number: `1` and `1.0` are two keys. If a literal has a key twice, the last value stays.
+
+`map[key]` is a `KeyError` if there is no such key. `map[key] = x` adds it or replaces the value. A loop
+over a map goes over the tuples `(key, value)`.
+
+[source%unbreakable,funk]
+----
+> ages = ["Ann": 30, "Bo": 25]
+. ages["Cy"] = 41
+. ages
+=> ["Ann": 30, "Bo": 25, "Cy": 41]
+> ages["Di"]
+KeyError: no key "Di"
+> [(name, age) in ages | age]
+=> [30, 25, 41]
+----
+
+To change a key after it was put into a map is unspecified.
+
+
+== Blocks
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=block]
+----
+
+(((Blocks)))(((Functions)))(((Closures)))A block is code as a value. It runs when it is called, and its value is that of its last statement. An
+empty block answers `nil`. Functions, methods, loops and the handlers of errors are all blocks.
+
+[source%unbreakable,funk]
+----
+> add = { a, b | a + b }
+. add(1, 2)
+=> 3
+> { }() == nil
+=> true
+----
+
+=== Calls
+(((Calls)))(((Parameters)))A call needs as many values as there are parameters. There is one exception: a block with several
+parameters that gets a single tuple takes it apart, if its size fits. Anything else is a Bug, or rejected
+if the compiler can see it.
+
+[source%unbreakable,funk]
+----
+> add = { a, b | a + b }
+. [add(1, 2), add((1, 2))]
+=> [3, 3]
+> add(1)
+Bug: this block takes 2 values, not 1
+> add((1, 2, 3))
+Bug: this block takes 2 values, but (1, 2, 3) has 3
+----
+
+The function or value that is called comes first, then the values from left to right, and then it runs.
+Parameters are variables of the block. To assign to one changes nothing for the caller.
+
+[[variables]]
+=== Variables
+(((Variables)))(((Scope)))A name becomes a variable where something is assigned to it for the first time. It belongs to the block
+in which that is, and can be used from there to the end of that block, also in the blocks inside it. A name
+that is used before is rejected.
+
+If a block around it already has a variable with this name, that one is meant. So a block inside cannot
+have a variable of its own with the name of one outside, except as a parameter.
+
+These blocks do not have variables of their own, they share those around them:
+
+* the blocks right behind `?` and `!`
+* the condition of a `while`
+
+A variable that was only assigned on the way not taken is `nil`.
+
+[source%unbreakable,funk]
+----
+> x = 1
+. { x = 2; y = 3 }()
+. x
+=> 2
+> y
+unknown name 'y'
+> false ? { z = 1 }
+. z == nil
+=> true
+----
+
+A block keeps the variables it uses alive, as variables and not as values. Each call makes new ones.
+
+[source%unbreakable,funk]
+----
+> counter = { n | { n += 1; n } }
+. a = counter(0); b = counter(10)
+. [a(), a(), b()]
+=> [1, 2, 11]
+----
+
+=== Return
+(((Return)))`return` leaves the *function or method* in which it is written, even from a block inside it, and all calls
+on the way end. Without a value it answers `nil`. What follows it in the same block can never run, and is
+rejected. If that function has already ended, it is an `Error`.
+
+[source%unbreakable,funk]
+----
+> first_big: { list |
+.   list.for({ x | x > 10 ? { return x } })
+.   nil
+. }
+. first_big([3, 14, 15])
+=> 14
+> late: { { return 1 } }
+> block = late()
+. block() !> { e | e.text }
+=> "the method this block belongs to has already returned"
+----
+
+
+== Statements
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=statement]
+----
+
+=== Assignment
+(((Statements)))(((Assignment)))(((Unpacking)))The left side of `=` is one of these, everything else is rejected:
+
+[%unbreakable,cols="1,3"]
+|===
+| Left side | What happens
+
+| `x` | the variable gets the value, see <<variables>>
+| `self.x` | the field of this object gets it, see <<fields>>
+| `a.x` | the message `x=` is sent to `a`
+| `a[i]` | the message `[]=` is sent to `a`
+| `(x, a.y, b[1])` | each one gets a value. The right side is a tuple or a list, and its size has to fit
+|===
+
+In parentheses an assignment is a value, the one that was assigned.
+
+The parts of the left side are worked out first, from left to right, and then the right side. For a
+tuple the right side comes first and completely, so `(a, b) = (b, a)` swaps.
+
+[source%unbreakable,funk]
+----
+> (a, b) = (1, 2)
+. (a, b) = (b, a)
+. [a, b]
+=> [2, 1]
+> (a, b) = (1, 2, 3)
+Bug: there are 2 names, but (1, 2, 3) has 3
+> y = (x = 5) + 1
+. [x, y]
+=> [5, 6]
+----
+
+=== Update
+(((Update)))`a += b` means `a = a + b`, and the same for the other operators. But the parts of `a` are worked out only
+once: in `list[next()] += 1`, `next` runs once.
+
+[source%unbreakable,funk]
+----
+> next: { print("next"); 2 }
+> list = [10, 20]
+. list[next()] += 5
+. list
+next
+=> [10, 25]
+----
+
+=== Send and Start
+`+value -> c+`, `+x <- c+` and `block & c` are about processes, see <<processes>>.
+
+
+== Expressions
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=expression]
+----
+
+(((Expressions)))(((Precedence)))From the weakest to the strongest:
+
+[cols="1,2,2"]
+|===
+| Level | Operators | Same level
+
+| 1 | `?`, `!` | from right to left
+| 2 | `\|>`, `!>` | from left to right
+| 3 | `or` | from left to right
+| 4 | `xor` | from left to right
+| 5 | `and` | from left to right
+| 6 | `not` |
+| 7 | `==`, `!=`, `<`, `>`, `\<=`, `>=`, `is` | a chain, see <<chains>>
+| 8 | `..` and the `:` of its step | not possible
+| 9 | `<<`, `>>` | from left to right
+| 10 | `+`, `-` | from left to right
+| 11 | `*`, `/`, `//`, `%` | from left to right
+| 12 | `-x`, `+<- c+` |
+| 13 | `^` | from right to left
+| 14 | `.`, `( )`, `[ ]`, `$` |
+|===
+
+[source%unbreakable,funk]
+----
+> [-2 ^ 2, 2 ^ 3 ^ 2, 1 - 2 - 3]
+=> [-4, 512, -4]
+> [1..2 + 3, not true == false]
+=> [1..5, true]
+----
+
+The left side is always worked out before the right one.
+
+=== Choice
+(((Choice)))(((Condition)))`c ? a ! b` is the value of `a` if `c` is `true`, and that of `b` if it is `false`. Only that side runs.
+Without `!` the value is `nil` for `false`. A condition that is not a Boolean is a Bug, there is no
+"truthy".
+
+If a side is a block, its statements run and it is not a value itself. Such a block has no parameters.
+
+[source%unbreakable,funk]
+----
+> n = 50
+. n > 100 ? "big" ! n > 10 ? "middle" ! "small"
+=> "middle"
+> 1 ? 2
+Bug: a condition must be true or false, not 1
+----
+
+=== Logic
+(((Logic)))`and`, `or`, `xor` and `not` work on Booleans, and on the bits of whole numbers. Both sides have to be of
+the same kind.
+
+On Booleans, the right side of `and` only runs if the left one is `true`, and that of `or` only if it is
+`false`.
+
+[source%unbreakable,funk]
+----
+> [false and nil.oops, true or nil.oops]
+=> [false, true]
+> true and 1
+Bug: and works on two Booleans or two integers, not on true
+----
+
+[[chains]]
+=== Comparisons
+(((Comparisons)))(((Chains)))Several comparisons in a row are a *chain*. `a < b \<= c` means `a < b and b \<= c`, but `b` is worked out
+only once. It stops at the first one that is `false`.
+
+All signs of a chain have to be from one of these groups, or it is rejected: `<` and `\<=`, or `>` and `>=`,
+or only `==`.
+
+[source%unbreakable,funk]
+----
+> x = 5
+. [0 <= x < 10, 1 < x < 3, x == 5 == 5]
+=> [true, false, true]
+> 1 < 3 > 2
+after < there is no >. Comparisons in a row go one way, as in a < b <= c. Join others with 'and'
+----
+
+=== Messages
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=primary]
+----
+
+[%unbreakable,cols="1,3"]
+|===
+| Expression | Message
+
+| `a.name` | `name` without values. A field is such a message too, see <<fields>>
+| `a.name(x, y)` | `name` with these values
+| `a.name(x, to: y)` | the Smalltalk message `name:to:`, see <<smalltalk>>
+| `f(x)` | calls a function, or the block in a variable
+| `a[i]` | `[]` with `i`
+| `$a` | `size`. It takes everything up to the next operator: `$a.b[1] + 1` is `(a.b[1].size) + 1`
+| `a + b` | `+` with `b`, and so on for all operators of level 7 and 9 to 13 but `is`
+|===
+
+(((Messages)))(((Size)))`a.name` and `a.name()` are the same for a method without parameters.
+
+[[comprehensions]]
+=== Comprehensions
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=comprehension]
+----
+
+(((Comprehensions)))`[x in xs | value]` makes a new list with one value for each item. Several sources go *side by side*, and the
+shortest one ends it. They are worked out once, from left to right, before it begins. A pattern in
+parentheses takes tuples apart. The names exist only inside of it.
+
+[source%unbreakable,funk]
+----
+> [x in 1..4 | x * x]
+=> [1, 4, 9, 16]
+> [i in 1.., (name, age) in [("Ann", 30), ("Bo", 25)] | (i, name)]
+=> [(1, "Ann"), (2, "Bo")]
+----
+
+=== Loops
+(((Loops)))(((While)))Loops are not part of the grammar, they are messages that take a block:
+
+[%unbreakable,cols="2,3"]
+|===
+| Loop | Calls the block
+
+| `+{ condition }.while({ ... })+` | as long as the condition is `true`
+| `+items.for({ x \| ... })+` | with each item
+| `+3.times({ ... })+` | three times
+|===
+
+There is no `break`. `return` leaves the function around the loop.
+
+[[steps]]
+== Steps
+(((Steps)))(((Pipelines)))`a |> f` gives the value of `a` to `f`. `!>` says what happens if something went wrong on the way. They
+form a line:
+
+[source%unbreakable]
+----
+start |> step |> step !> handler
+----
+
+. If `start` is written as a block, it runs, and its value is taken. Any other value is taken as it is.
+. Each step is a block or the name of a function. It is called with the value so far, and what it answers
+  is the next one. A step with several parameters takes a tuple apart.
+. If an error is raised anywhere before the `!>` and the handler is for this kind, the rest of the line is
+  skipped, and the value of the handler is that of the line.
+. A handler is a block with one parameter, which gets the error, or without one, or any other value, which is
+  then the answer.
+
+[source%unbreakable,funk]
+----
+> "20" |> { t | t.number } |> { n | n + 1 } !> 0
+=> 21
+> "ten" |> { t | t.number } |> { n | n + 1 } !> 0
+=> 0
+> (1, 2) |> { a, b | a + b }
+=> 3
+> { 1 / 0 } !> { e | "sorry: " + e.text }
+=> "sorry: division by zero"
+----
+
+If `start` is a process, the steps run on every value that it sends, see <<processes>>.
+
+
+[[errors]]
+== Errors
+(((Errors)))(((Bug)))(((Exception)))`error(text)` raises an `Error`. `error(object)` raises an object of a class that derives from `Error`. What
+was running stops, and the nearest handler around it that fits gets the error.
+
+[source%unbreakable]
+----
+Exception
+    Error           what can go wrong in a correct program
+        FileError  ImageError  IndexError  KeyError
+        NumberError  ZeroDivide  ChannelError
+    Bug             a mistake in the program
+----
+
+=== Handlers
+(((Handlers)))`+!> Kind { e | ... }+` handles errors of this kind and of everything that derives from it. A `!>` without a
+kind handles every `Error`, *but no Bug*. Who wants those has to write `!> Bug` or `!> Exception`.
+
+Several handlers in a row are tried in their order. `a !> f !> g` means `(a !> f) !> g`, so `g` also handles what
+goes wrong in `f`. What is no block stands for its value, and is only worked out if there is an error.
+
+[source%unbreakable,funk]
+----
+> { [1][5] } !> KeyError { "key" } !> IndexError { "index" } !> { "other" }
+=> "index"
+> { error("a") } !> { error("b") } !> { e | e.text }
+=> "b"
+> { nil.oops } !> "never"
+Bug: nil has no oops
+> { nil.oops } !> Bug { e | e.text }
+=> "nil has no oops"
+----
+
+=== The Error
+In a handler, the error `e` knows these messages:
+
+[%unbreakable,cols="1,3"]
+|===
+| Message | What it does
+
+| `e.text` | what went wrong, in words
+| `e.cause` | the error that was being handled when this one was raised, or `nil`
+| `e.return(value)` | ends the handler with this value
+| `e.retry()` | runs the start of the line again
+| `e.pass()` | gives the error to the next handler around this one
+|===
+
+[source%unbreakable,funk]
+----
+> class Odd is Error {
+.   init: { self, n | self.n = n }
+.   text: { self | "odd: " + self.n }
+. }
+> { error(Odd.init(3)) } !> Odd { e | [e.n, e.text] }
+=> [3, "odd: 3"]
+> { { error("in") } !> { e | error("out") } } !> { e | [e.text, e.cause.text] }
+=> ["out", "in"]
+----
+
+=== Always
+(((Ensure)))`a.ensure(b)` runs the block `a`, then the block `b`, and answers what `a` did. `b` runs however `a` ends: with
+a value, a `return` or an error. If `b` raises an error itself, that one counts, and the one of `a` is its cause.
+
+[source%unbreakable,funk]
+----
+> { error("x") }.ensure({ print("clean up") }) !> "handled"
+clean up
+=> "handled"
+----
+
+=== Nobody Handles It
+(((Trace)))The program ends with exit code 1. On the error output it writes the kind and the text of the error, then
+the calls that were running, the latest first, and then its causes.
+
+[source%unbreakable]
+----
+Unhandled Bug: an atom has no bark
+    in Dog.speak (dog.funk:7)
+    in Main (main.funk:3)
+----
+
+The wording of the texts of errors is unspecified.
+
+
+== Classes
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=class]
+----
+
+(((Classes)))(((Inheritance)))A class has one parent, `Object` if there is no `is`. It has all methods and fields of its parent, and can
+replace the methods.
+
+[source%unbreakable,funk]
+----
+> class Animal {
+.   init: { self, name | self.name = name }
+.   speak: { self | "..." }
+.   intro: { self | self.name + " says " + self.speak() }
+. }
+. class Dog is Animal { speak: { self, super | super.speak() + " woof" } }
+> Dog.init("Rex").intro()
+=> "Rex says ... woof"
+----
+
+=== Methods
+(((Methods)))(((Self)))(((Super)))A method that works on an object has `self` as its first parameter. If it also wants the methods of its parent,
+it has `super` beside it, in either order. Both are not counted as values of the call.
+
+`self.name()` finds the method of the class the object *really* has. `super.name()` starts looking in the
+parent of the class in which the method is written.
+
+A method without `self` belongs to the class: `Dog.kinds()`. An object understands it too. `Self` is the class
+in which the method is written.
+
+=== Making Objects
+`+C.init(...)+` makes an object of the class `C`, sends it `init` with these values, and answers the object, not
+what `init` answered. A class without an `init` of its own has one without values.
+
+[[fields]]
+=== Fields
+(((Fields)))(((Getters)))(((Setters)))`+self.x = ...+` in any method of a class or its parents creates the field `x` for all its objects. It is `nil`
+until something is assigned. To use a field that nobody creates is rejected.
+
+Inside the methods, `self.x` is always the field itself. Everywhere else `a.x` and `a.x = v` are the messages
+`x` and `x=`. For each field the class has both, unless it defines them:
+
+[%unbreakable,cols="2,3"]
+|===
+| Method | Meaning
+
+| `+x: { self \| ... }+` | what `a.x` answers
+| `+x=: { self, old, new \| ... }+` | `a.x = v` stores in the field what this answers
+| `+x=: { self, v \| ... }+` | `a.x = v` only calls it, and stores nothing
+|===
+
+[source%unbreakable,funk]
+----
+> class Account {
+.   init: { self | self.balance = 0 }
+.   balance=: { self, old, new | new < 0 ? old ! new }
+. }
+. a = Account.init()
+. a.balance = 100
+. a.balance -= 500
+. a.balance
+=> 100
+> a.owner = "Ann"
+Bug: Account has no owner=
+----
+
+=== Values of the Class
+(((Class values)))`limit: { 100 }` is a constant of the class. If there is also a setter without `self`, it is a value that can
+change. Its first value is worked out when it is needed for the first time. Subclasses share it.
+
+[source%unbreakable,funk]
+----
+> class Ticket {
+.   sold: { 0 }
+.   sold=: { old, new | new }
+.   init: { Self.sold += 1 }
+. }
+. Ticket.init(); Ticket.init()
+. Ticket.sold
+=> 2
+----
+
+=== Operators
+(((Operators)))A method can have the name of an operator, and `[]` and `[]=` are methods too. `or`, `and`, `xor`, `not` and `is`
+cannot be defined.
+
+If a class defines `==`, then `!=` is its opposite. If it defines at least one of `<` `>` `\<=` `>=`, it gets the
+other ones from that.
+
+[source%unbreakable,funk]
+----
+> class Money {
+.   init: { self, n | self.n = n }
+.   +: { self, other | Money.init(self.n + other.n) }
+.   <: { self, other | self.n < other.n }
+.   text: { self | self.n.text + " lira" }
+. }
+. a = Money.init(5); b = Money.init(3)
+. [a + b, a >= b, [a, b].sorted]
+=> [8 lira, true, [3 lira, 5 lira]]
+----
+
+=== Open Classes
+(((Open)))Objects of a class that derives from `Open` get a new field when `a.x = v` is used for a name that the class
+does not have. To read one that is not there is a Bug.
+
+[source%unbreakable,funk]
+----
+> class Thing is Open { }
+. t = Thing.init()
+. t.color = @red
+. t.fields
+=> ["color": @red]
+----
+
+
+[[processes]]
+== Processes
+(((Processes)))(((Channels)))`block & name` starts a process that runs the block, goes on at once, and puts your end of a two-way channel
+into the variable `name`. The block gets the other end as its parameter.
+
+[%unbreakable,cols="1,3"]
+|===
+| Statement | What it does
+
+| `+v -> c+` | sends `v`. Waits while 64 values are unread
+| `+x <- c+` | waits for a value and assigns it. As an operator it can stand in any expression
+| `+c.for({ x \| ... })+` | handles each value until the process ends
+| `c.asList()` | waits for the end and answers all values
+|===
+
+A block without a parameter sends its value when it ends. Values arrive in the order in which they were
+sent. They are not copied: both sides have the same object.
+
+[source%unbreakable,funk]
+----
+> { me |
+.   me.for({ x | x * 2 -> me })
+. } & doubler
+. 4 -> doubler
+. <- doubler
+=> 8
+> { 40 + 2 } & job
+. <- job
+=> 42
+----
+
+=== The End of a Process
+(((ChannelError)))To receive from a process that has ended and has sent nothing more is a `ChannelError`, and so is sending to
+it. An error that the process does not handle ends it, and is raised where its next value is received. If nobody
+receives it, it is written to the error output when the program ends, and the exit code stays 0.
+
+[source%unbreakable,funk]
+----
+> { error("bad") } & job
+. { <- job } !> { e | e.text }
+=> "bad"
+> { 1 } & job
+. <- job
+. <- job
+ChannelError: nothing to receive, the process has ended
+----
+
+=== Steps of a Process
+If a line of steps (<<steps>>) starts with a process, every step is a process of its own, and so is the whole
+line. An error in a step replaces only this one value, by what the handler answers.
+
+[source%unbreakable,funk]
+----
+> { me | [1, 0, 2].for({ x | x -> me }) } & numbers
+. results = numbers |> { x | 10 // x } !> { e | e.text }
+. results.asList()
+=> [10, "division by zero", 5]
+----
+
+=== Order
+(((Scheduling)))Processes share one processor. A process can be interrupted at any call, and it is unspecified when that is.
+What is between two calls is not interrupted.
+
+When `Main` ends, the program ends, and with it all processes. If every process waits for another one, the
+program stops with the message `Stuck` and exit code 1.
+
+
+== Programs
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tag=program]
+----
+
+(((Main)))(((Programs)))A program is a file with the function `Main`, which has no parameters. It runs when everything is defined.
+Definitions can stand in any order and use each other. Two definitions with the same name are rejected, and
+so is one with the name of something built in.
+
+=== Modules
+(((Modules)))(((Include)))`+name = include("...")+` gives a name to a module. This happens while compiling, so the text has to be a
+literal.
+
+[%unbreakable,cols="1,3"]
+|===
+| Text | Which module
+
+| `"std"`, `"core"` | the standard library
+| `"dir/file.funk"` | this file, relative to the one in which it stands
+| `"json"` | the library with this name in `disco.toml`
+|===
+
+A module is an object with everything the file defines and includes, except its `Main`. To include it twice gives
+the same module, and files may include each other. A module has no variables.
+
+=== `core` and `std`
+(((core)))(((std)))`core` is what every implementation has, also one on a device without files. `std` has all of `core`, and what
+needs a system around it. A program for `core` that uses something only `std` has is rejected.
+
+=== Built-in Functions
+[%unbreakable,cols="2,4,1"]
+|===
+| Function | What it does | In
+
+| `+print(a, ...)+` | writes the texts of the values with spaces between them, and a new line | `core`
+| `+printf(pattern, ...)+` | writes the pattern with the values in it, without a new line | `core`
+| `+eprint(pattern, ...)+` | the same to the error output, with a new line | `core`
+| `+format(pattern, ...)+` | the same, but answers the text | `core`
+| `input(question)` | a line from the keyboard, or `nil` if there is none | `core`
+| `error(what)` | see <<errors>> | `core`
+| `sleep(seconds)` | lets the other processes go on meanwhile | `core`
+| `include(name)` | see above | `core`
+| `read(name)` | the text of a file, or a `FileError` | `std`
+| `write(name, text)` | replaces the file | `std`
+| `append(name, text)` | adds to its end | `std`
+| `load(name)`, `save(name)` | see <<images>> | `std`
+| `help(x)` | tells what is in `x` | `std`
+|===
+
+(((Built-in functions)))(((Patterns)))In a pattern `%` and a letter send a message to the next value, and insert the answer: `%s` `text`, `%d` `number`,
+`%f` `float`, `%x` `hex`, `%b` `binary`, `%q` `repr`, `%c` `class`, and `%e` `text` of an error. `%%` is a percent sign.
+A width can stand before the letter, with `-` for the left and `0` to fill up with zeros, and `.2` before an
+`f` is the number of decimals. Too many or too few values are a Bug.
+
+[source%unbreakable,funk]
+----
+> format("%5d|%-5d|%05d|%.2f|%x|%q", 42, 42, 42, 3.14159, 255, "hi")
+=> "   42|42   |00042|3.14|ff|"hi""
+> format("%d %d", 1)
+Bug: not enough values for the text "%d %d"
+----
+
+[[images]]
+=== Images
+(((Images)))`save(name)` writes the whole program as it is at this moment into a file: all objects, all calls that are
+running and all processes. It answers `true`. When the file is started, the program goes on at the same place,
+and there `save` answers `false`.
+
+`load(name)` answers an image from a file. `run(list)` starts it as a program of its own with these arguments and
+waits for its end. `open(list)` replaces this program by it.
+
+[[smalltalk]]
+=== Smalltalk
+(((Smalltalk)))Every method of the Smalltalk image below can be called, with `a.at(1, put: 2)` for `a at: 1 put: 2`. Which ones
+there are is unspecified.
+
+
+[appendix]
+[[grammar]]
+== Grammar
+`NewLine` is described in <<lines>>. `Word` is a name or a reserved word.
+
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tags=program;class;block]
+----
+
+<<<
+
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tags=statement;expression]
+----
+
+<<<
+
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tags=primary;comprehension]
+----
+
+[source%unbreakable,ebnf]
+----
+include::grammar.ebnf[tags=words;numbers;texts]
+----
+
+
+[appendix]
+== Limits of Today's Implementation
+An implementation may have limits, but it has to reject a program that goes beyond them. Those of the first
+one are:
+
+[%unbreakable,cols="3,1"]
+|===
+| What | At most
+
+| items in a list literal, values in a tuple | 120
+| pairs in a map literal | 60
+| depth of calls | the memory
+|===
+
+
+[appendix]
+== Open Questions
+What the compiler does today, but what may not stay like this. Nobody should depend on it.
+
+* `repr` of a text does not escape what is in it, so `"a".repr` shows as `""a""`.
+* `3.class` is `SmallInteger` and `[].class` is `OrderedCollection`, which are names from Smalltalk.
+* `[1] + 2` complains that a number has no `do`, which is a message from inside.
+* Lists and tuples have no order: `[(2, 1), (1, 2)].sorted` is a Bug.
+* The comparison of texts goes by bytes, so `"ç"` comes after `"z"`.
+
+
+[glossary]
+== Glossary
+
+Atom:: A name that only stands for itself.
+Block:: Code as a value, `{ parameters | statements }`.
+Bug:: An error that is a mistake in the program.
+Channel:: What two processes send values through.
+Chain:: Several comparisons in a row.
+Comprehension:: A list made from others, `+[x in xs | ...]+`.
+Image:: A program frozen into a file, with everything that is going on in it.
+Letter:: What a person sees as one letter, however many code points it has.
+Message:: What is sent to an object, such as `+ 1`, `size` or `add(3)`.
+Step:: A block after `|>`.
+
+
+[index]
+== Index

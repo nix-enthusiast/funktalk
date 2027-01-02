@@ -19,6 +19,7 @@ the [README](../README.md) and the [language](language.md).
     ide/        runs Smalltalk images that have windows, on the same VM
     website/    the console, a server for it, and the whole website for GitHub Pages
       wiki/     how the pages look, for Zola. Their texts come from docs/
+    spec/       what the language is, exactly: a book in AsciiDoc, and the grammar
     nix/  docs/  examples/  tests/
 
 ## Getting started
@@ -34,7 +35,8 @@ test, without a list. `nix flake check` runs them all too, in a sandbox.
     tests/
       core/      the language and core, in FunkTalk. Also pass on a VM with 320 KB
       std/       what only std has
-      compiler/  programs it must reject (rejected.txt), and the limits of the bytecode
+      compiler/  programs it must reject (rejected.txt), the limits of the bytecode, and whether
+                 the specification is true: its grammar and each of its examples
       funkc/     the compiler in FunkTalk: its tokens and trees
       commands/  funk, disco and sessions
       website/   every example in the docs and on the website, and the page for Squeak
@@ -45,6 +47,17 @@ Nothing needs compiling: a Wasm module is the same on every system, so the VM is
 kept in git, in `vm/prebuilt`. After a change in `vm/`:
 
     nix develop .#vm -c vm/update.sh
+
+## The specification
+
+`spec/funktalk.adoc` says what a program means, and `spec/grammar.ebnf` what it looks like.
+`nix develop .#spec -c spec/build.sh` makes `spec/funktalk.pdf` out of them. Whoever changes
+the language changes them too, and the tests notice if not:
+
+- `tests/compiler/specification.py` types every example into the prompt.
+- `tests/compiler/grammar.py` asks the grammar and the compiler about every `.funk` file, and about
+  thousands of programs with a random mistake. `PYTHONPATH=tests tests/compiler/grammar.py 5 100000`
+  tries more of them, and others.
 
 ## How it fits together
 

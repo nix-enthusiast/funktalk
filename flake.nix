@@ -95,6 +95,7 @@
               ./funkc
               ./ide
               ./lib
+              ./spec
               ./tests
               ./tools
               ./vm
@@ -234,6 +235,9 @@
           packages = basics pkgs;
           inherit shellHook;
         };
+
+        # For spec/build.sh, which makes the specification
+        spec = pkgs.mkShellNoCC { packages = [ pkgs.asciidoctor ]; };
 
         # For vm/: adds what vm/update.sh needs
         vm = pkgs.mkShellNoCC {

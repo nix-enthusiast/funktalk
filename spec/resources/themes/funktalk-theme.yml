@@ -1,0 +1,282 @@
+font:
+  catalog:
+    Monospace:
+      normal: Inconsolata-Regular.ttf
+      bold: Inconsolata-Bold.ttf
+      italic: Inconsolata-Regular.ttf
+      bold_italic: Inconsolata-Bold.ttf
+    Serif:
+      normal: IBMPlexSans-Regular.ttf
+      bold: IBMPlexSans-Bold.ttf
+      italic: IBMPlexSans-Italic.ttf
+      bold_italic: IBMPlexSans-BoldItalic.ttf
+
+page:
+  background_color: "ffffff"
+  layout: portrait
+  margin: [2cm, 2cm, 2cm, 2cm]
+  size: A4
+  numbering:
+    start_at: toc
+
+base:
+  font_color: "1a1a1a"
+  font_family: Serif
+  font_size: 10.5
+  line_height: 1.4
+  border_color: "cccccc"
+  base-font-size-min: 0
+
+vertical_rhythm: 10
+
+block:
+  margin_top: 0
+  margin_bottom: 14
+
+link:
+  font_color: "8d1638"
+
+heading:
+  min_height_after: auto
+  font_family: Serif
+  font_style: bold
+  font_color: "1a1a1a"
+  line_height: 1.2
+  margin_top: 16
+  margin_bottom: 8
+
+heading_h1:
+  font_size: 26
+  font_color: "5c0f25"
+  border_bottom_width: 1
+  border_bottom_color: "5c0f25"
+  padding_bottom: 6
+  margin_bottom: 16
+
+heading_h2:
+  font_size: 20
+  font_color: "8d1638"
+  border_bottom_width: 0.5
+  border_bottom_color: "aaaaaa"
+  padding_bottom: 4
+  margin_bottom: 12
+
+heading_h3:
+  font_size: 15
+  font_color: "1a1a1a"
+
+heading_h4:
+  font_size: 13
+  font_color: "1a1a1a"
+
+heading_h5:
+  font_size: 12
+  font_color: "444444"
+
+heading_h6:
+  font_size: 11
+  font_color: "666666"
+
+title_page:
+  background_image: none
+  align: left
+  title:
+    font_size: 32
+    font_color: "5c0f25"
+    font_style: bold
+    line_height: 1
+    margin_top: 120
+    margin_bottom: 8
+  subtitle:
+    font_size: 18
+    font_color: "8d1638"
+    font_style: italic
+    margin_bottom: 32
+  authors:
+    font_size: 12
+    font_color: "333333"
+    margin_bottom: 4
+  revision:
+    font_size: 10
+    font_color: "888888"
+
+code:
+  keep_together: true
+  font_family: Monospace
+  font_size: 10.5
+  font_color: "1a1a1a"
+  background_color: "f6f4f4"
+  border_color: "cccccc"
+  border_radius: 2
+  border_width: 0.5
+  padding: [6, 10, 6, 10]
+  line_height: 1.5
+
+codespan:
+  font_family: Monospace
+  font_size: 10.5
+  font_color: "8d1638"
+  background_color: "f2f2f2"
+  border_color: "cccccc"
+  border_radius: 2
+  border_width: 0.5
+  padding: [1, 3, 1, 3]
+
+quote:
+  font_color: "555555"
+  font_style: italic
+  border_left_color: "8d1638"
+  border_left_width: 3
+  padding: [4, 12, 4, 14]
+  background_color: "f6f4f4"
+
+sidebar:
+  background_color: "f6f4f4"
+  border_color: "bbbbbb"
+  border_radius: 2
+  border_width: 0.5
+  font_color: "1a1a1a"
+  padding: [12, 14, 12, 14]
+  title:
+    font_color: "5c0f25"
+    font_style: bold
+
+admonition:
+  border_width: 0
+  border_left_width: 3
+  padding: [8, 12, 8, 14]
+  label:
+    font_family: Serif
+    font_style: bold
+    font_size: 9
+
+note:
+  background_color: "eef3fa"
+  border_color: "8d1638"
+  font_color: "1a1a1a"
+  label_font_color: "8d1638"
+
+tip:
+  background_color: "eef5ee"
+  border_color: "2e6b2e"
+  font_color: "1a1a1a"
+  label_font_color: "2e6b2e"
+
+warning:
+  background_color: "fdf6e3"
+  border_color: "8b5e00"
+  font_color: "1a1a1a"
+  label_font_color: "8b5e00"
+
+caution:
+  background_color: "fdf0e8"
+  border_color: "a04000"
+  font_color: "1a1a1a"
+  label_font_color: "a04000"
+
+important:
+  background_color: "faeaea"
+  border_color: "8d1638"
+  font_color: "1a1a1a"
+  label_font_color: "8d1638"
+
+table:
+  background_color: "ffffff"
+  border_color: "bbbbbb"
+  border_width: 0.5
+  cell_padding: [5, 8, 5, 8]
+  font_color: "1a1a1a"
+  font_size: 10
+  head:
+    font_style: bold
+    font_color: "5c0f25"
+    background_color: "f0dfe4"
+    border_bottom_color: "8d1638"
+    border_bottom_width: 1
+  odd_row_background_color: "f6f4f4"
+  even_row_background_color: "ffffff"
+  foot:
+    font_style: italic
+    background_color: "f6f4f4"
+
+list:
+  indent: 20
+  item_spacing: 4
+
+ulist:
+  marker_font_color: "555555"
+
+olist:
+  marker_font_color: "8d1638"
+
+description_list:
+  term_font_style: bold
+  term_font_color: "5c0f25"
+  term_font_size: 11
+  term_spacing: 4
+  description_indent: 30
+
+toc:
+  font_color: "1a1a1a"
+  font_size: 10
+  line_height: 1.5
+  indent: 16
+  dot_leader_color: "aaaaaa"
+  h1_font_color: "5c0f25"
+  h1_font_style: bold
+  h2_font_color: "8d1638"
+  h3_font_color: "444444"
+  title:
+    font_size: 18
+    font_color: "5c0f25"
+    font_style: bold
+    margin_bottom: 16
+
+header:
+  height: 0.75cm
+  line_height: 1
+  border_bottom_width: 0.5
+  border_bottom_color: "aaaaaa"
+  font_size: 8.5
+  font_color: "888888"
+  font_family: Serif
+  recto:
+    right:
+      content: "{section-title}"
+  verso:
+    left:
+      content: "{document-title}"
+
+footer:
+  height: 0.75cm
+  line_height: 1
+  border_top_width: 0.5
+  border_top_color: "aaaaaa"
+  font_size: 8.5
+  font_color: "888888"
+  font_family: Serif
+  recto:
+    right:
+      content: "{page-number}"
+  verso:
+    left:
+      content: "{page-number}"
+
+prose_separator:
+  border_color: "cccccc"
+  border_style: solid
+  border_width: 0.5
+  margin: [12, 0, 12, 0]
+
+prose:
+  margin-bottom: 5
+
+caption:
+  font_family: Serif
+  font_size: 9.5
+  font_style: italic
+  font_color: "444444"
+  align: center
+  margin_top: 4
+  margin_bottom: 8
+
